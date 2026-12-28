@@ -14,7 +14,7 @@ python build/main.py 2027-01-01    # any other day
 
 | Picture | Where it comes from |
 | --- | --- |
-| Name | My current profile picture, and the word cut out of stripes that drift with a looping noise field |
+| Name | My current profile picture, and the word in pixels of its main colour |
 | Apps | Their launcher icons, copied into [`data/icons`](data/icons) |
 | loopfetch, kava | Recordings of the real programs, in [`data`](data) |
 | Crates | Small marks, each a little different every day |
@@ -22,4 +22,4 @@ python build/main.py 2027-01-01    # any other day
 
 Every row is a line of images whose widths add up to 100%, with the gaps drawn into the images. That's what keeps the buttons under their tiles on any screen.
 
-The [fonts](fonts) are Sora, Instrument Sans and JetBrains Mono, cut down to Latin. All are under the SIL Open Font License.
+The [fonts](fonts) are Rubik, Instrument Sans and JetBrains Mono, cut down to Latin. All are under the SIL Open Font License.

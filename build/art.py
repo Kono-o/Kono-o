@@ -5,6 +5,7 @@ can't load web fonts. Each drawing takes a seeded random.Random, so the same day
 always gives the same picture.
 """
 import base64
+import colorsys
 import io
 import json
 import math
@@ -13,10 +14,11 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 import numpy as np
+from fontTools.pens.boundsPen import BoundsPen
 from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.ttLib import TTFont
-from PIL import Image, ImageDraw, ImageFilter, ImageFont
+from PIL import Image
 
 HERE = Path(__file__).parent
 DATA = HERE / "data"
@@ -77,6 +79,16 @@ def width(s, font, size, track=0):
     return _layout(s, font, size, track)[1]
 
 
+def bounds(s, font, size):
+    """The box around the drawn letters, with y measured down from the baseline."""
+    glyphs, _ = _layout(s, font, size)
+    _, gs, _, upm, _ = _font(font)
+    k, pen = size / upm, BoundsPen(gs)
+    for g, dx in glyphs:
+        gs[g].draw(TransformPen(pen, (k, 0, 0, -k, dx, 0)))
+    return pen.bounds
+
+
 def text(s, x, y, size, font="instrument-500", fill="#fff", anchor="start", track=0, extra=""):
     glyphs, w = _layout(s, font, size, track)
     x -= {"start": 0, "middle": w / 2, "end": w}[anchor]
@@ -97,39 +109,6 @@ def gradient(id, stops, **at):
     pos = " ".join(f'{k}="{v}"' for k, v in at.items())
     s = "".join(f'<stop offset="{o}" stop-color="{c}"/>' for o, c in stops)
     return f'<linearGradient id="{id}" gradientUnits="userSpaceOnUse" {pos}>{s}</linearGradient>'
-
-
-# -------------------------------------------------------------------- stripes
-
-ROSE = {  # from the hair in the profile picture
-    "dark": [(0, "#ffc9c6"), (.5, "#ff7f96"), (1, "#dc4a7b")],
-    "light": [(0, "#f2708a"), (.5, "#dc3f68"), (1, "#a3285f")],
-}
-
-
-class Flow:
-    """A smooth random field that comes back to where it started after one loop."""
-
-    def __init__(self, rng, waves=7, amp=1.0):
-        self.w = [(rng.uniform(.8, 4.2) * TAU / 1280, rng.uniform(1.5, 5) * TAU / 1280, rng.uniform(0, TAU),
-                   rng.choice([-1, 1]), rng.uniform(.5, 1)) for _ in range(waves)]
-        self.amp = amp / sum(a for *_, a in self.w) * 1.7
-
-    def __call__(self, x, y, t):
-        return self.amp * sum(a * np.sin(kx * x + ky * y + p + d * TAU * t) for kx, ky, p, d, a in self.w)
-
-
-def band(xs, top, bottom):
-    """A closed ribbon between two edges, written with relative coordinates."""
-    px = np.concatenate([xs, xs[::-1]])
-    py = np.concatenate([top, bottom[::-1]])
-    qx, qy = np.rint(px * 2).astype(int), np.rint(py * 2).astype(int)
-    out = [f"M{qx[0]} {qy[0]}l"]
-    prev = False
-    for dx, dy in zip(np.diff(qx).tolist(), np.diff(qy).tolist()):
-        out.append(f"{' ' if prev and dx >= 0 else ''}{dx}{'' if dy < 0 else ' '}{dy}")
-        prev = True
-    return "".join(out) + "z"
 
 
 # ------------------------------------------------------------------- the grid
@@ -197,39 +176,55 @@ def button(pct, at, sign, labels, mode, h=48):
 
 # ----------------------------------------------------------------------- name
 
+def palette(face, size=8):
+    """The main colour of a picture, in all its shades, lightest first. The shades that
+    cover more of the picture come up more often."""
+    pixels = np.asarray(face.resize((115, 115), Image.NEAREST)).reshape(-1, 4)
+    found = []
+    for r, g, b, a in pixels.tolist():
+        hue, light, sat = colorsys.rgb_to_hls(r / 255, g / 255, b / 255)
+        if a > 250 and sat > .45 and .2 < light < .75:
+            found.append((hue, (r, g, b)))
+    if len(found) < 200:
+        return ["#e8807e", "#ea5a63", "#e64957", "#da4156", "#d3344e", "#c51a3d", "#97153c"]
+    common = np.bincount([int(h * 24) % 24 for h, _ in found]).argmax() / 24 + 1 / 48
+    found = [c for h, c in found if abs((h - common + .5) % 1 - .5) < .09]
+    strip = Image.fromarray(np.array([found], "uint8")).quantize(size, method=Image.Quantize.MEDIANCUT)
+    rgb = np.array(strip.getpalette()[:size * 3]).reshape(-1, 3)
+    shades = sorted(((rgb[i] @ [.3, .6, .1], "#%02x%02x%02x" % tuple(rgb[i]), many) for many, i in strip.getcolors()), reverse=True)
+    return [c for _, c, many in shades for _ in range(max(1, round(many / len(found) * 24)))]
+
+
 def hero(rng, word, face, pct, at, mode, moving=True, h=272):
-    """The profile picture, and the word cut out of slowly moving stripes."""
-    gap, step, frames, pic, space = 8.5, 4, 4, 190, 52
+    """The profile picture, and the word in pixels of the same colours."""
+    pic, space, cell, size = 190, 50, 15, 190
+    head = Image.open(face).convert("RGBA")
+    shades = palette(head)
+    head = head.crop(head.getchannel("A").point(lambda v: 255 * (v > 40)).getbbox())  # centre what can be seen
 
     def draw(w, h):
-        font = ImageFont.truetype(str(HERE / "fonts/sora-700.ttf"), 188)
-        box = font.getbbox(word)
-        head = Image.open(face).convert("RGBA")
-        head = head.crop(head.getchannel("A").point(lambda v: 255 * (v > 40)).getbbox())  # centre what can be seen
+        bx0, by0, bx1, by1 = bounds(word, "rubik-800", size)
         pw = pic * head.width / head.height
-        left = (w - pw - space - box[2] + box[0]) / 2
-        x0, y0 = left + pw + space, (h - box[3] + box[1]) / 2
-        im = Image.new("L", (int(w) + 1, h))
-        ImageDraw.Draw(im).text((x0 - box[0], y0 - box[1]), word, 255, font)
-        mask = np.asarray(im.filter(ImageFilter.GaussianBlur(1.5)), float) / 255
+        left = (w - pw - space - bx1 + bx0) / 2
+        x0, y0 = left + pw + space, (h - by1 + by0) / 2
+        cols, rows = math.ceil((bx1 - bx0) / cell), math.ceil((by1 - by0) / cell)
 
-        xs = np.arange(x0 - 6, x0 + box[2] - box[0] + 7, step, float)
-        flow, shapes = Flow(rng, amp=9), ""
-        for i in range(int((y0 - 16) / gap), int((h - y0 + 16) / gap) + 1):
-            keys = []
-            for f in range(frames if moving else 1):
-                y = (i + .5) * gap + flow(xs, i * gap, f / frames)
-                inside = mask[np.clip(y, 0, h - 1).astype(int), np.clip(xs, 0, w - 1).astype(int)]
-                half = gap * .4 * inside
-                keys.append(band(xs, y - half, y + half))
-            anim = ""
-            if moving:
-                ease = ";".join([".4 0 .6 1"] * frames)
-                anim = (f'<animate attributeName="d" dur="26s" repeatCount="indefinite" calcMode="spline" '
-                        f'keySplines="{ease}" values="{";".join(keys + keys[:1])}"/>')
-            shapes += f'<path d="{keys[0]}">{anim}</path>'
-        body = embed(head, left, (h - pic) / 2, pw, pic) + f'<g transform="scale(.5)" fill="url(#s)">{shapes}</g>'
-        return body, gradient("s", ROSE[mode], x1=0, y1=2 * y0, x2=0, y2=2 * (h - y0))
+        def shade(t):
+            return shades[min(len(shades) - 1, max(0, int(t * len(shades))))]
+        cells = ""
+        for r in range(rows):
+            for c in range(cols):
+                t = r / rows * .7 + rng.random() * .45 - .05
+                glint = rng.random() < .22, rng.uniform(-.3, .3), rng.uniform(7, 15), rng.random()
+                anim = ""
+                if moving and glint[0]:
+                    a, b = shade(t), shade(t + glint[1])
+                    anim = (f'<animate attributeName="fill" dur="{glint[2]:.1f}s" begin="-{glint[2] * glint[3]:.1f}s" '
+                            f'repeatCount="indefinite" values="{a};{b};{a}"/>')
+                cells += f'<rect x="{n(x0 + c * cell)}" y="{n(y0 + r * cell)}" width="{cell}" height="{cell}" fill="{shade(t)}">{anim}</rect>'
+        letters = text(word, x0 - bx0, y0 - by0, size, "rubik-800")
+        body = embed(head, left, (h - pic) / 2, pw, pic)
+        return body + f'<g clip-path="url(#word)" shape-rendering="crispEdges">{cells}</g>', f'<clipPath id="word">{letters}</clipPath>'
     return tile(pct, h, at, word, draw, bg=None, r=14, stroke=LINE[mode], below=0)
 
 
