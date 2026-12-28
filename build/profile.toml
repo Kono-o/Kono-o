@@ -1,0 +1,72 @@
+# The words and links on the page. Edit this, push, and the README rebuilds itself.
+
+user = "Kono-o"
+word = "Kono"
+intro = "Hi, I'm Kono, or `kon.oo`. I make Android and web apps, terminal tools, and the Rust crates those tools run on."
+
+# invite code for the Amelix server; the member count comes from it
+discord = "FabqwVzgyD"
+
+# left out of the language count: other people's Blender add-ons live in dotfiles
+skip_languages = ["dotfiles", "Kono-o"]
+languages_shown = 8
+
+[[flagship]]
+repo = "tractatus"
+name = "Tractatus"
+art = "tractatus"
+about = "Keep a diary of the books you read, publish essays, and follow readers whose shelves you'd like to browse. It runs on the web and on Android."
+links = [["Open Tractatus", "https://tractatus-opal.vercel.app"], ["Android app", "https://tractatus-opal.vercel.app/app"]]
+
+[[flagship]]
+repo = "lift-tracker"
+name = "Lift Tracker"
+art = "lift"
+about = "A workout log that works without signal. Build a routine, log each set as you do it, and it raises the weight when you hit your targets. There are 900+ exercises to pick from, on the web and on Android."
+links = [["Open Lift Tracker", "https://lift-tracker-self.vercel.app"], ["Android app", "https://github.com/Kono-o/lift-tracker/releases/latest"]]
+
+[[flagship]]
+repo = "glypher"
+name = "Glypher"
+art = "glypher"
+about = "Decides what the 137 LEDs on the back of a Nothing Phone (4a) Pro show: a clock, the song that's playing, whoever is calling. Pick from hundreds of glyphs or draw your own, frame by frame. Other apps can send their own events too."
+links = [["Get the app", "https://github.com/Kono-o/glypher/releases/latest"], ["Developer guide", "https://kono-o.github.io/glypher/"]]
+
+[[terminal]]
+repo = "loopfetch"
+art = "loopfetch"
+width = 60
+about = "A system fetch that keeps running. CPU, memory, network and music update in place, and the layout is a Lua script you can edit while it's open."
+
+[[terminal]]
+repo = "kava"
+art = "kava"
+width = 39
+about = "An audio visualizer: cava's feel, rewritten in Rust. Nine shapes, six directions, and Lua hooks that run every frame."
+
+[[group]]
+title = "Rust crates"
+note = "loopfetch and kava are both built on katatui, konfig and kolor."
+items = [
+  ["katatui", "a small app loop around ratatui that always gives you your terminal back"],
+  ["konfig", "config files in TOML or Lua, reloaded when they change"],
+  ["kolor", "color types, gradients and palettes with no dependencies"],
+  ["ketwork", "a WebSocket client for protobuf messages that reconnects by itself"],
+  ["optic-engine", "an OpenGL 4.6 engine on plain EGL, for windows, headless rendering and compute"],
+]
+
+[[group]]
+title = "More apps"
+items = [
+  ["shoegaze", "an Android camera with 99 film, digicam and toy camera looks, and a photo editor behind it"],
+  ["stratos", "an Android music player that streams open catalogues and draws a record's grooves from the song"],
+  ["zeroboros", "tells me from anywhere whether my PC is up, and restarts it if I ask"],
+]
+
+[[group]]
+title = "Odds and ends"
+items = [
+  ["dotfiles", "my Linux setup, with awesome, kitty, fish, nvim and the rest"],
+  ["konos-asset-lib", "assets I reuse"],
+  ["konway", "Conway's Game of Life, my first Rust project"],
+]

@@ -1,0 +1,44 @@
+name: Redraw the page
+
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  push:
+    branches: [main]
+    paths: ["build/**", ".github/workflows/redraw.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: redraw
+
+jobs:
+  redraw:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: build/requirements.txt
+      - run: pip install -r build/requirements.txt
+
+      # Yesterday's answers, in case GitHub or Discord is down
+      - run: |
+          mkdir -p assets
+          curl -fsSL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/art/cache.json" -o assets/cache.json || true
+
+      - run: python build/main.py
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+      - name: Publish
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          bash build/publish-art.sh
+          git add README.md
+          git diff --cached --quiet || { git commit -m "Update README"; git push; }
