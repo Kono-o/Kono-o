@@ -1,88 +1,42 @@
 <!-- Generated. Edit build/profile.toml instead. -->
 
-<h1 align="center"><picture><source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Kono-o/Kono-o/art/header-light-still.svg"><source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/Kono-o/Kono-o/art/header-dark-still.svg"><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Kono-o/Kono-o/art/header-light.svg"><img src="https://raw.githubusercontent.com/Kono-o/Kono-o/art/header-dark.svg" width="100%" alt="Kono"></picture></h1>
+<p><picture><source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Kono-o/Kono-o/art/hero-light-still.svg"><source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/Kono-o/Kono-o/art/hero-dark-still.svg"><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Kono-o/Kono-o/art/hero-light.svg"><img src="https://raw.githubusercontent.com/Kono-o/Kono-o/art/hero-dark.svg" width="66%" align="top" alt="Kono"></picture><a href="https://discord.gg/FabqwVzgyD"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Kono-o/Kono-o/art/amelix-light.svg"><img src="https://raw.githubusercontent.com/Kono-o/Kono-o/art/amelix-dark.svg" width="34%" align="top" alt="Join the Amelix Foundation on Discord"></picture></a></p>
 
-Hi, I'm Kono, or `kon.oo`. I make Android and web apps, terminal tools, and the Rust crates those tools run on.
+Hi, I'm Kono, `kon.oo` on Discord. I make Android and web apps, terminal tools, and the Rust crates those tools run on.
 
-**[Amelix on Discord](https://discord.gg/FabqwVzgyD)** · [Tractatus](https://tractatus-opal.vercel.app) · [Lift Tracker](https://lift-tracker-self.vercel.app) · [Glypher](https://github.com/Kono-o/glypher/releases/latest)
+<p><a href="https://github.com/Kono-o/tractatus"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Kono-o/Kono-o/art/tractatus-light.svg"><img src="https://raw.githubusercontent.com/Kono-o/Kono-o/art/tractatus-dark.svg" width="20%" align="top" alt="Tractatus. Reading diary and essays"></picture></a><a href="https://github.com/Kono-o/glypher"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Kono-o/Kono-o/art/glypher-light.svg"><img src="https://raw.githubusercontent.com/Kono-o/Kono-o/art/glypher-dark.svg" width="20%" align="top" alt="Glypher. For the Nothing (4a) Pro"></picture></a><a href="https://github.com/Kono-o/lift-tracker"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Kono-o/Kono-o/art/lift-tracker-light.svg"><img src="https://raw.githubusercontent.com/Kono-o/Kono-o/art/lift-tracker-dark.svg" width="20%" align="top" alt="Lift Tracker. Workout log, online or off"></picture></a><a href="https://github.com/Kono-o/shoegaze"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Kono-o/Kono-o/art/shoegaze-light.svg"><img src="https://raw.githubusercontent.com/Kono-o/Kono-o/art/shoegaze-dark.svg" width="20%" align="top" alt="Shoegaze. A camera with 99 looks"></picture></a><a href="https://github.com/Kono-o/stratos"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Kono-o/Kono-o/art/stratos-light.svg"><img src="https://raw.githubusercontent.com/Kono-o/Kono-o/art/stratos-dark.svg" width="20%" align="top" alt="Stratos. Open music player"></picture></a><a href="https://tractatus-opal.vercel.app"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Kono-o/Kono-o/art/tractatus-web-light.svg"><img src="https://raw.githubusercontent.com/Kono-o/Kono-o/art/tractatus-web-dark.svg" width="10%" align="top" alt="Tractatus website"></picture></a><a href="https://tractatus-opal.vercel.app/app"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Kono-o/Kono-o/art/tractatus-android-light.svg"><img src="https://raw.githubusercontent.com/Kono-o/Kono-o/art/tractatus-android-dark.svg" width="10%" align="top" alt="Tractatus Android app"></picture></a><a href="https://kono-o.github.io/glypher/"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Kono-o/Kono-o/art/glypher-guide-light.svg"><img src="https://raw.githubusercontent.com/Kono-o/Kono-o/art/glypher-guide-dark.svg" width="10%" align="top" alt="Glypher developer guide"></picture></a><a href="https://github.com/Kono-o/glypher/releases/latest"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Kono-o/Kono-o/art/glypher-android-light.svg"><img src="https://raw.githubusercontent.com/Kono-o/Kono-o/art/glypher-android-dark.svg" width="10%" align="top" alt="Glypher Android app"></picture></a><a href="https://lift-tracker-self.vercel.app"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Kono-o/Kono-o/art/lift-tracker-web-light.svg"><img src="https://raw.githubusercontent.com/Kono-o/Kono-o/art/lift-tracker-web-dark.svg" width="10%" align="top" alt="Lift Tracker website"></picture></a><a href="https://github.com/Kono-o/lift-tracker/releases/latest"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Kono-o/Kono-o/art/lift-tracker-android-light.svg"><img src="https://raw.githubusercontent.com/Kono-o/Kono-o/art/lift-tracker-android-dark.svg" width="10%" align="top" alt="Lift Tracker Android app"></picture></a><a href="https://github.com/Kono-o/shoegaze"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Kono-o/Kono-o/art/shoegaze-github-light.svg"><img src="https://raw.githubusercontent.com/Kono-o/Kono-o/art/shoegaze-github-dark.svg" width="20%" align="top" alt="Shoegaze source code"></picture></a><a href="https://stratos-player.vercel.app"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Kono-o/Kono-o/art/stratos-web-light.svg"><img src="https://raw.githubusercontent.com/Kono-o/Kono-o/art/stratos-web-dark.svg" width="10%" align="top" alt="Stratos website"></picture></a><a href="https://github.com/Kono-o/stratos/releases/latest"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Kono-o/Kono-o/art/stratos-android-light.svg"><img src="https://raw.githubusercontent.com/Kono-o/Kono-o/art/stratos-android-dark.svg" width="10%" align="top" alt="Stratos Android app"></picture></a></p>
 
+<p><a href="https://github.com/Kono-o/loopfetch"><img src="https://raw.githubusercontent.com/Kono-o/Kono-o/art/loopfetch.svg" width="50%" align="top" alt="loopfetch, system info, live"></a><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/Kono-o/Kono-o/art/kava-still.svg"><img src="https://raw.githubusercontent.com/Kono-o/Kono-o/art/kava.svg" width="50%" align="top" alt="kava, audio visualizer, not public yet"></picture></p>
+
+<p><a href="https://github.com/Kono-o/katatui"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Kono-o/Kono-o/art/katatui-light.svg"><img src="https://raw.githubusercontent.com/Kono-o/Kono-o/art/katatui-dark.svg" width="20%" align="top" alt="katatui"></picture></a><a href="https://github.com/Kono-o/konfig"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Kono-o/Kono-o/art/konfig-light.svg"><img src="https://raw.githubusercontent.com/Kono-o/Kono-o/art/konfig-dark.svg" width="20%" align="top" alt="konfig"></picture></a><a href="https://github.com/Kono-o/kolor"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Kono-o/Kono-o/art/kolor-light.svg"><img src="https://raw.githubusercontent.com/Kono-o/Kono-o/art/kolor-dark.svg" width="20%" align="top" alt="kolor"></picture></a><a href="https://github.com/Kono-o/ketwork"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Kono-o/Kono-o/art/ketwork-light.svg"><img src="https://raw.githubusercontent.com/Kono-o/Kono-o/art/ketwork-dark.svg" width="20%" align="top" alt="ketwork"></picture></a><a href="https://github.com/Kono-o/optic-engine"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Kono-o/Kono-o/art/optic-engine-light.svg"><img src="https://raw.githubusercontent.com/Kono-o/Kono-o/art/optic-engine-dark.svg" width="20%" align="top" alt="optic-engine"></picture></a></p>
+
+<p><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Kono-o/Kono-o/art/languages-light.svg"><img src="https://raw.githubusercontent.com/Kono-o/Kono-o/art/languages-dark.svg" width="100%" align="top" alt="Languages: Kotlin 29.2%, TypeScript 21.1%, Svelte 20.3%, Rust 13.0%, PL/pgSQL 9.4%, CSS 1.8%, JavaScript 1.6%, Java 1.4%, Other 2.2%"></picture></p>
+
+<p align="center"><a href="https://github.com/Kono-o/zeroboros"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Kono-o/Kono-o/art/zeroboros-light.svg"><img src="https://raw.githubusercontent.com/Kono-o/Kono-o/art/zeroboros-dark.svg" align="top" alt="zeroboros"></picture></a> <a href="https://github.com/Kono-o/konway"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Kono-o/Kono-o/art/konway-light.svg"><img src="https://raw.githubusercontent.com/Kono-o/Kono-o/art/konway-dark.svg" align="top" alt="konway"></picture></a> <a href="https://github.com/Kono-o/dotfiles"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Kono-o/Kono-o/art/dotfiles-light.svg"><img src="https://raw.githubusercontent.com/Kono-o/Kono-o/art/dotfiles-dark.svg" align="top" alt="dotfiles"></picture></a> <a href="https://github.com/Kono-o/konos-asset-lib"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Kono-o/Kono-o/art/konos-asset-lib-light.svg"><img src="https://raw.githubusercontent.com/Kono-o/Kono-o/art/konos-asset-lib-dark.svg" align="top" alt="konos-asset-lib"></picture></a> <a href="https://github.com/Kono-o/amelix-assets"><picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Kono-o/Kono-o/art/amelix-assets-light.svg"><img src="https://raw.githubusercontent.com/Kono-o/Kono-o/art/amelix-assets-dark.svg" align="top" alt="amelix-assets"></picture></a></p>
+
+<details>
+<summary>All of it in words</summary>
 <br>
 
-<a href="https://github.com/Kono-o/tractatus"><img src="https://raw.githubusercontent.com/Kono-o/Kono-o/art/tractatus.svg" width="100%" alt="Tractatus"></a>
+- **[Tractatus](https://github.com/Kono-o/tractatus)**: Keep a diary of the books you read, publish essays, and follow readers whose shelves you'd like to browse. [Website](https://tractatus-opal.vercel.app). [Android app](https://tractatus-opal.vercel.app/app).
+- **[Glypher](https://github.com/Kono-o/glypher)**: Decides what the 137 LEDs on the back of a Nothing Phone (4a) Pro show: a clock, the song that's playing, whoever is calling. Pick from hundreds of glyphs or draw your own. [Developer guide](https://kono-o.github.io/glypher/). [Android app](https://github.com/Kono-o/glypher/releases/latest).
+- **[Lift Tracker](https://github.com/Kono-o/lift-tracker)**: A workout log that works without signal, and raises the weight when you hit your targets. [Website](https://lift-tracker-self.vercel.app). [Android app](https://github.com/Kono-o/lift-tracker/releases/latest).
+- **[Shoegaze](https://github.com/Kono-o/shoegaze)**: An Android camera with 99 film, digicam and toy camera looks, and a photo editor behind it.
+- **[Stratos](https://github.com/Kono-o/stratos)**: An Android music player that streams open catalogues, and draws a record's grooves from the song. [Website](https://stratos-player.vercel.app). [Android app](https://github.com/Kono-o/stratos/releases/latest).
+- **[loopfetch](https://github.com/Kono-o/loopfetch)**: A system fetch that keeps running. Everything updates in place, and the layout is a Lua script you can edit while it's open.
+- **kava** (not public yet): An audio visualizer: cava's feel, rewritten in Rust, with Lua hooks that run every frame.
+- **[katatui](https://github.com/Kono-o/katatui)**: App loop for ratatui, restores your terminal.
+- **[konfig](https://github.com/Kono-o/konfig)**: TOML and Lua configs, reloaded on save.
+- **[kolor](https://github.com/Kono-o/kolor)**: Colors, gradients and palettes, no deps.
+- **[ketwork](https://github.com/Kono-o/ketwork)**: Protobuf WebSockets that reconnect.
+- **[optic-engine](https://github.com/Kono-o/optic-engine)**: OpenGL 4.6 engine on plain EGL.
+- **[zeroboros](https://github.com/Kono-o/zeroboros)**: Tells me from anywhere whether my PC is up, and restarts it if I ask.
+- **[konway](https://github.com/Kono-o/konway)**: Conway's Game of Life, my first Rust project.
+- **[dotfiles](https://github.com/Kono-o/dotfiles)**: My Linux setup, with awesome, kitty, fish, nvim and the rest.
+- **[konos-asset-lib](https://github.com/Kono-o/konos-asset-lib)**: Assets I reuse.
+- **[amelix-assets](https://github.com/Kono-o/amelix-assets)**: Logos, banners and Blender files for the Amelix Foundation.
+- **[Amelix Foundation](https://discord.gg/FabqwVzgyD)**: the Discord server.
 
-### Tractatus
+The language bar goes by size of code, across 15 public repos. A script redraws the page every night: [see how it works](build).
 
-Keep a diary of the books you read, publish essays, and follow readers whose shelves you'd like to browse. It runs on the web and on Android.
-
-**[Open Tractatus](https://tractatus-opal.vercel.app)** · **[Android app](https://tractatus-opal.vercel.app/app)** · [Source](https://github.com/Kono-o/tractatus) · [v2.8.0](https://github.com/Kono-o/tractatus/releases/latest)
-
-<br>
-
-<a href="https://github.com/Kono-o/lift-tracker"><img src="https://raw.githubusercontent.com/Kono-o/Kono-o/art/lift.svg" width="100%" alt="Lift Tracker"></a>
-
-### Lift Tracker
-
-A workout log that works without signal. Build a routine, log each set as you do it, and it raises the weight when you hit your targets. There are 900+ exercises to pick from, on the web and on Android.
-
-**[Open Lift Tracker](https://lift-tracker-self.vercel.app)** · **[Android app](https://github.com/Kono-o/lift-tracker/releases/latest)** · [Source](https://github.com/Kono-o/lift-tracker) · [v0.0.1](https://github.com/Kono-o/lift-tracker/releases/latest)
-
-<br>
-
-<a href="https://github.com/Kono-o/glypher"><picture><source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/Kono-o/Kono-o/art/glypher-still.svg"><img src="https://raw.githubusercontent.com/Kono-o/Kono-o/art/glypher.svg" width="100%" alt="Glypher"></picture></a>
-
-### Glypher
-
-Decides what the 137 LEDs on the back of a Nothing Phone (4a) Pro show: a clock, the song that's playing, whoever is calling. Pick from hundreds of glyphs or draw your own, frame by frame. Other apps can send their own events too.
-
-**[Get the app](https://github.com/Kono-o/glypher/releases/latest)** · **[Developer guide](https://kono-o.github.io/glypher/)** · [Source](https://github.com/Kono-o/glypher) · [v1.0.0](https://github.com/Kono-o/glypher/releases/latest)
-
-<br>
-
-### In the terminal
-
-<p><a href="https://github.com/Kono-o/loopfetch"><img src="https://raw.githubusercontent.com/Kono-o/Kono-o/art/loopfetch.svg" width="60%" alt="loopfetch"></a>
-<picture><source media="(prefers-reduced-motion: reduce)" srcset="https://raw.githubusercontent.com/Kono-o/Kono-o/art/kava-still.svg"><img src="https://raw.githubusercontent.com/Kono-o/Kono-o/art/kava.svg" width="39%" alt="kava"></picture></p>
-
-**[loopfetch](https://github.com/Kono-o/loopfetch)**  
-A system fetch that keeps running. CPU, memory, network and music update in place, and the layout is a Lua script you can edit while it's open.
-
-**kava** (not public yet)  
-An audio visualizer: cava's feel, rewritten in Rust. Nine shapes, six directions, and Lua hooks that run every frame.
-
-### Rust crates
-
-loopfetch and kava are both built on katatui, konfig and kolor.
-
-- **[katatui](https://github.com/Kono-o/katatui)**: a small app loop around ratatui that always gives you your terminal back
-- **[konfig](https://github.com/Kono-o/konfig)**: config files in TOML or Lua, reloaded when they change
-- **[kolor](https://github.com/Kono-o/kolor)**: color types, gradients and palettes with no dependencies
-- **[ketwork](https://github.com/Kono-o/ketwork)**: a WebSocket client for protobuf messages that reconnects by itself
-- **[optic-engine](https://github.com/Kono-o/optic-engine)**: an OpenGL 4.6 engine on plain EGL, for windows, headless rendering and compute
-
-### More apps
-
-- **[shoegaze](https://github.com/Kono-o/shoegaze)**: an Android camera with 99 film, digicam and toy camera looks, and a photo editor behind it
-- **[stratos](https://github.com/Kono-o/stratos)**: an Android music player that streams open catalogues and draws a record's grooves from the song
-- **[zeroboros](https://github.com/Kono-o/zeroboros)**: tells me from anywhere whether my PC is up, and restarts it if I ask
-
-### Odds and ends
-
-- **[dotfiles](https://github.com/Kono-o/dotfiles)**: my Linux setup, with awesome, kitty, fish, nvim and the rest
-- **[konos-asset-lib](https://github.com/Kono-o/konos-asset-lib)**: assets I reuse
-- **[konway](https://github.com/Kono-o/konway)**: Conway's Game of Life, my first Rust project
-
-### Languages
-
-<picture><source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/Kono-o/Kono-o/art/languages-light.svg"><img src="https://raw.githubusercontent.com/Kono-o/Kono-o/art/languages-dark.svg" width="100%" alt="Share of code by language: Kotlin 29.2%, TypeScript 21.1%, Svelte 20.3%, Rust 13.0%, PL/pgSQL 9.4%, CSS 1.8%, JavaScript 1.6%, Java 1.4%, Other 2.2%"></picture>
-
-By size of code, across 15 public repos.
-
-### Amelix
-
-<a href="https://discord.gg/FabqwVzgyD"><img src="https://raw.githubusercontent.com/Kono-o/Kono-o/art/amelix.svg" width="100%" alt="Amelix Foundation on Discord"></a>
-
-**[Join the Discord](https://discord.gg/FabqwVzgyD)** · [Logos, banners and Blender files](https://github.com/Kono-o/amelix-assets)
-
-<br>
-
-<sub>A script redraws this page every day: new stripes, another shelf of books, a different weight on the bar. <a href="build">See how it works</a>.</sub>
+</details>

@@ -4,6 +4,7 @@
     python build/main.py               # today's page
     python build/main.py 2027-01-01    # any other day's
 """
+import io
 import json
 import os
 import random
@@ -15,6 +16,8 @@ from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
 from pathlib import Path
+
+from PIL import Image, ImageDraw
 
 import art
 
@@ -76,51 +79,54 @@ for name, answer in zip(counted, answers):
 ranked = total.most_common()
 shown, rest = ranked[: conf["languages_shown"]], ranked[conf["languages_shown"]:]
 everything = sum(total.values())
-langs = [(lang, size / everything, [r for r, _ in where[lang].most_common()]) for lang, size in shown]
+langs = [(lang, size / everything, art.LANGUAGES.get(lang, "#8b949e")) for lang, size in shown]
 if rest:
-    langs.append(("Other", sum(s for _, s in rest) / everything, [lang for lang, _ in rest]))
+    langs.append(("Other", sum(s for _, s in rest) / everything, "#8b949e"))
 
-versions = {}
-for p in conf["flagship"]:
-    release = fetch(f"https://api.github.com/repos/{user}/{p['repo']}/releases/latest", optional=True)
-    versions[p["repo"]] = cached(f"version/{p['repo']}", release["tag_name"] if release not in (None, ...) else release)
+with ThreadPoolExecutor(8) as pool:
+    answers = list(pool.map(
+        lambda p: fetch(f"https://api.github.com/repos/{user}/{p['repo']}/releases/latest", optional=True), conf["app"]))
+version = {p["repo"]: cached(f"version/{p['repo']}", r["tag_name"] if r not in (None, ...) else r)
+           for p, r in zip(conf["app"], answers)}
 
 invite = fetch(f"https://discord.com/api/v10/invites/{conf['discord']}?with_counts=true")
 members = cached("members", invite if invite is ... else invite.get("approximate_member_count"))
 discord = f"https://discord.gg/{conf['discord']}"
 
+
+def profile_picture():
+    """Today's avatar, or the one saved in build/data if GitHub won't give it up."""
+    try:
+        with urllib.request.urlopen(f"https://github.com/{user}.png?size=460", timeout=20) as r:
+            im = Image.open(io.BytesIO(r.read())).convert("RGBA").resize((460, 460))
+    except OSError as e:
+        print(f"avatar: {e}", file=sys.stderr)
+        return ROOT / "build/data/face.webp"
+    if im.getextrema()[3][0] == 255:  # no see-through parts, so make it round
+        mask = Image.new("L", im.size)
+        ImageDraw.Draw(mask).ellipse((8, 8, 452, 452), fill=255)
+        im.putalpha(mask)
+    im.save(ASSETS / "face.webp", quality=88)
+    return ASSETS / "face.webp"
+
+
 # --------------------------------------------------------------------- pictures
 
 today = sys.argv[1] if len(sys.argv) > 1 else datetime.now(timezone.utc).date().isoformat()
 date.fromisoformat(today)
+files = {}
 
 
 def seeded(name):
     return random.Random(f"{today}/{name}")
 
 
-ASSETS.mkdir(exist_ok=True)
-files = {}
-for mode in ("dark", "light"):
-    files[f"header-{mode}"] = art.header(seeded("header"), conf["word"], mode)
-    files[f"header-{mode}-still"] = art.header(seeded("header"), conf["word"], mode, moving=False)
-    files[f"languages-{mode}"] = art.languages(langs, mode)
-files["tractatus"] = art.tractatus(seeded("tractatus"))
-files["lift"] = art.lift(seeded("lift"))
-files["glypher"] = art.glypher(seeded("glypher"))
-files["glypher-still"] = art.glypher(seeded("glypher"), moving=False)
-files["loopfetch"] = art.loopfetch()
-files["kava"] = art.kava()
-files["kava-still"] = art.kava(moving=False)
-files["amelix"] = art.amelix(seeded("amelix"), members)
-for name, content in files.items():
-    (ASSETS / f"{name}.svg").write_text(content)
-
-# ----------------------------------------------------------------------- README
+def place(i, row):
+    return "only" if len(row) == 1 else "first" if i == 0 else "last" if i == len(row) - 1 else "middle"
 
 
-def picture(name, alt, width=100):
-    """An <img>, plus whichever dark, light and reduced-motion versions exist."""
+def picture(name, alt, width=None):
+    """An <img>, plus whichever dark, light and reduced-motion versions were drawn."""
     themed, still = f"{name}-dark" in files, f"{name}-still" in files or f"{name}-dark-still" in files
     sources = []
     if themed and still:
@@ -130,55 +136,112 @@ def picture(name, alt, width=100):
         sources.append(("(prefers-reduced-motion: reduce)", f"{name}-still"))
     if themed:
         sources.append(("(prefers-color-scheme: light)", f"{name}-light"))
-    img = f'<img src="{PICTURES}/{name}{"-dark" if themed else ""}.svg" width="{width}%" alt="{alt}">'
+    size = f' width="{width}%"' if width else ""
+    img = f'<img src="{PICTURES}/{name}{"-dark" if themed else ""}.svg"{size} align="top" alt="{alt}">'
     if not sources:
         return img
     return "<picture>" + "".join(f'<source media="{m}" srcset="{PICTURES}/{s}.svg">' for m, s in sources) + img + "</picture>"
 
 
-def url(repo):
-    return f"https://github.com/{user}/{repo}"
+def a(href, inner):
+    return f'<a href="{href}">{inner}</a>' if href else inner
 
 
-def linked(repo, inner):
-    return f'<a href="{url(repo)}">{inner}</a>' if repo in public else inner
+def repo_url(repo):
+    return f"https://github.com/{user}/{repo}" if repo in public else None
 
 
-out = ["<!-- Generated. Edit build/profile.toml instead. -->", ""]
-out += [f'<h1 align="center">{picture("header", conf["word"])}</h1>', ""]
-out += [conf["intro"], ""]
-out += [" · ".join([f"**[Amelix on Discord]({discord})**"] + [f"[{p['name']}]({p['links'][0][1]})" for p in conf["flagship"]]), ""]
+def themed(name, draw):
+    for mode in ("dark", "light"):
+        files[f"{name}-{mode}"] = draw(mode)
 
-for p in conf["flagship"]:
-    out += ["<br>", "", linked(p["repo"], picture(p["art"], p["name"])), ""]
-    out += [f"### {p['name']}", "", p["about"], ""]
-    links = [f"**[{label}]({href})**" for label, href in p["links"]]
+
+ASSETS.mkdir(exist_ok=True)
+face = profile_picture()
+
+# the name, with Amelix beside it
+for mode in ("dark", "light"):
+    for still in ("", "-still"):
+        files[f"hero-{mode}{still}"] = art.hero(seeded("hero"), conf["word"], face, 66, "first", mode, moving=not still)
+themed("amelix", lambda mode: art.amelix(members, 34, "last", mode))
+top = picture("hero", conf["word"], 66) + a(discord, picture("amelix", "Join the Amelix Foundation on Discord", 34))
+
+# apps, then a row of badges that lines up under them
+tiles = badges = ""
+for i, p in enumerate(conf["app"]):
+    repo, at = p["repo"], place(i, conf["app"])
+    themed(repo, lambda mode: art.app(repo, p["name"], p["line"], p["width"], at, mode))
+    tiles += a(repo_url(repo), picture(repo, f"{p['name']}. {p['line']}", p["width"]))
+
+    p["go"] = []
+    if "web" in p:
+        p["go"].append(("web", ["Web"], p["web"], "website"))
+    if "guide" in p:
+        p["go"].append(("guide", ["Guide"], p["guide"], "developer guide"))
+    if version[repo]:
+        p["go"].append(("android", [version[repo], "APK"], p.get("android") or f"{repo_url(repo)}/releases/latest", "Android app"))
+    if not p["go"]:
+        p["go"].append(("github", ["Source"], repo_url(repo), "source code"))
+    for k, (sign, labels, href, what) in enumerate(p["go"]):
+        spot = "first" if at == "first" and k == 0 else "last" if at == "last" and k == len(p["go"]) - 1 else "middle"
+        part = p["width"] / len(p["go"])
+        themed(f"{repo}-{sign}", lambda mode: art.button(part, spot, sign, labels, mode))
+        badges += a(href, picture(f"{repo}-{sign}", f"{p['name']} {what}", f"{part:g}"))
+
+# terminal tools
+terminals = ""
+for i, p in enumerate(conf["terminal"]):
+    repo, at = p["repo"], place(i, conf["terminal"])
+    line = p["line"] + ("" if repo in public else ", not public yet")
+    files[repo] = art.window(p["width"], at, repo, line, getattr(art, repo))
+    if repo == "kava":
+        files["kava-still"] = art.window(p["width"], at, repo, line, lambda w, h: art.kava(w, h, moving=False))
+    terminals += a(repo_url(repo), picture(repo, f"{repo}, {line}", p["width"]))
+
+# crates, and the rest
+crates = others = ""
+for i, p in enumerate(conf["crate"]):
+    themed(p["repo"], lambda mode: art.crate(seeded(p["repo"]), p["repo"], p["lines"], p["mark"], p["width"], place(i, conf["crate"]), mode))
+    crates += a(repo_url(p["repo"]), picture(p["repo"], p["repo"], p["width"]))
+for p in conf["other"]:
     if p["repo"] in public:
-        links.append(f"[Source]({url(p['repo'])})")
-    if versions[p["repo"]]:
-        links.append(f"[{versions[p['repo']]}]({url(p['repo'])}/releases/latest)")
-    out += [" · ".join(links), ""]
+        themed(p["repo"], lambda mode: art.chip("github", p["repo"], mode))
+        others += a(repo_url(p["repo"]), picture(p["repo"], p["repo"])) + " "
 
-out += ["<br>", "", "### In the terminal", ""]
-out += ["<p>" + "\n".join(linked(p["repo"], picture(p["art"], p["repo"], p["width"])) for p in conf["terminal"]) + "</p>", ""]
-for p in conf["terminal"]:
-    name = f"**[{p['repo']}]({url(p['repo'])})**" if p["repo"] in public else f"**{p['repo']}** (not public yet)"
-    out += [f"{name}  ", p["about"], ""]
+themed("languages", lambda mode: art.languages(langs, mode))
 
-for g in conf["group"]:
-    out += [f"### {g['title']}", ""]
-    if "note" in g:
-        out += [g["note"], ""]
-    out += [f"- **[{repo}]({url(repo)})**: {about}" for repo, about in g["items"] if repo in public] + [""]
+for old_file in ASSETS.glob("*.svg"):
+    old_file.unlink()
+for name, content in files.items():
+    (ASSETS / f"{name}.svg").write_text(content)
 
-out += ["### Languages", ""]
-out += [picture("languages", "Share of code by language: " + ", ".join(f"{a} {b * 100:.1f}%" for a, b, _ in langs)), ""]
-out += [f"By size of code, across {len(counted)} public repos.", ""]
+# ----------------------------------------------------------------------- README
 
-out += ["### Amelix", "", f'<a href="{discord}">{picture("amelix", "Amelix Foundation on Discord")}</a>', ""]
-out += [f"**[Join the Discord]({discord})** · [Logos, banners and Blender files]({url('amelix-assets')})", ""]
-out += ["<br>", "", f"<sub>A script redraws this page every day: new stripes, another shelf of books, a different weight on the bar. <a href=\"build\">See how it works</a>.</sub>", ""]
 
+def described(p, name):
+    href = repo_url(p["repo"])
+    name = f"**[{name}]({href})**" if href else f"**{name}** (not public yet)"
+    go = "".join(f" [{what[0].upper() + what[1:]}]({href})." for _, _, href, what in p.get("go", []) if what != "source code")
+    return f"- {name}: {p.get('about') or ' '.join(p['lines']) + '.'}{go}"
+
+
+share = ", ".join(f"{lang} {size * 100:.1f}%" for lang, size, _ in langs)
+out = [
+    "<!-- Generated. Edit build/profile.toml instead. -->", "",
+    f'<p>{top}</p>', "",
+    conf["intro"], "",
+    f"<p>{tiles}{badges}</p>", "",
+    f"<p>{terminals}</p>", "",
+    f"<p>{crates}</p>", "",
+    f"<p>{picture('languages', 'Languages: ' + share, 100)}</p>", "",
+    f'<p align="center">{others.strip()}</p>', "",
+    "<details>", "<summary>All of it in words</summary>", "<br>", "",
+    *[described(p, p["name"]) for p in conf["app"]],
+    *[described(p, p["repo"]) for p in conf["terminal"] + conf["crate"] + conf["other"]],
+    f"- **[Amelix Foundation]({discord})**: the Discord server.",
+    "", f"The language bar goes by size of code, across {len(counted)} public repos. A script redraws the page every night: [see how it works](build).",
+    "", "</details>", "",
+]
 (ROOT / "README.md").write_text("\n".join(out))
 CACHE.write_text(json.dumps(new, indent=1, sort_keys=True) + "\n")
 print(f"{today}: {len(files)} pictures, {sum(map(len, files.values())) // 1024} KB, {len(public)} repos, {members} members")

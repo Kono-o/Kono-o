@@ -5,9 +5,9 @@ can't load web fonts. Each drawing takes a seeded random.Random, so the same day
 always gives the same picture.
 """
 import base64
+import io
 import json
 import math
-import re
 from functools import lru_cache
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -93,22 +93,17 @@ def svg(w, h, label, body, defs=""):
             f"<defs>{defs}</defs>{body}</svg>\n")
 
 
-def card(w, h, label, body, defs="", bg="#000", r=28):
-    defs += f'<clipPath id="card"><rect width="{w}" height="{h}" rx="{r}"/></clipPath>'
-    return svg(w, h, label, f'<g clip-path="url(#card)"><rect width="{w}" height="{h}" fill="{bg}"/>{body}</g>', defs)
-
-
 def gradient(id, stops, **at):
     pos = " ".join(f'{k}="{v}"' for k, v in at.items())
     s = "".join(f'<stop offset="{o}" stop-color="{c}"/>' for o, c in stops)
     return f'<linearGradient id="{id}" gradientUnits="userSpaceOnUse" {pos}>{s}</linearGradient>'
 
 
-# ------------------------------------------------------------- amelix stripes
+# -------------------------------------------------------------------- stripes
 
-SUNSET = {
-    "dark": [(0, "#ffbe8f"), (.28, "#ff8450"), (.52, "#f2608f"), (.76, "#a65cf0"), (1, "#5b4df0")],
-    "light": [(0, "#f08a3c"), (.28, "#e8562a"), (.52, "#d63a72"), (.76, "#8436d1"), (1, "#3f2fc9")],
+ROSE = {  # from the hair in the profile picture
+    "dark": [(0, "#ffc9c6"), (.5, "#ff7f96"), (1, "#dc4a7b")],
+    "light": [(0, "#f2708a"), (.5, "#dc3f68"), (1, "#a3285f")],
 }
 
 
@@ -124,13 +119,11 @@ class Flow:
         return self.amp * sum(a * np.sin(kx * x + ky * y + p + d * TAU * t) for kx, ky, p, d, a in self.w)
 
 
-def band(xs, top, bottom, thinnest=0):
+def band(xs, top, bottom):
     """A closed ribbon between two edges, written with relative coordinates."""
     px = np.concatenate([xs, xs[::-1]])
     py = np.concatenate([top, bottom[::-1]])
     qx, qy = np.rint(px * 2).astype(int), np.rint(py * 2).astype(int)
-    k = len(xs)  # rounding must not close a thin ribbon, or it turns into dashes
-    qy[k:] = np.maximum(qy[k:], qy[:k][::-1] + thinnest)
     out = [f"M{qx[0]} {qy[0]}l"]
     prev = False
     for dx, dy in zip(np.diff(qx).tolist(), np.diff(qy).tolist()):
@@ -139,254 +132,180 @@ def band(xs, top, bottom, thinnest=0):
     return "".join(out) + "z"
 
 
-def header(rng, word, mode, moving=True, w=1280, h=400):
-    """A field of stripes that swells wherever the word is."""
-    bands, step, frames = 34, 5, 4
-    font = ImageFont.truetype(str(HERE / "fonts/unbounded-800.ttf"), 330)
-    box = font.getbbox(word)
-    im = Image.new("L", (w, h))
-    ImageDraw.Draw(im).text(((w - box[2] - box[0]) / 2, (h - box[3] - box[1]) / 2), word, 255, font)
-    mask = np.asarray(im.filter(ImageFilter.GaussianBlur(3.2)), float) / 255
+# ------------------------------------------------------------------- the grid
+# A row on the page is a line of images whose widths add up to 100%. The gaps
+# between them are part of the images, so rows line up at any screen size.
 
-    xs = np.arange(0, w + 1, step, float)
-    gap = h / bands
-    flow, swell = Flow(rng, amp=17), Flow(rng, amp=.9)
-    edge = np.clip(np.minimum(xs, w - xs) / 150, 0, 1) ** .8
-    shapes = []
-    for i in range(-3, bands + 3):
-        y0 = (i + .5) * gap
-        keys = []
-        for f in range(frames if moving else 1):
-            y = y0 + flow(xs, y0, f / frames)
-            inside = mask[np.clip(y, 0, h - 1).astype(int), np.clip(xs, 0, w - 1).astype(int)]
-            fade = np.clip(np.minimum(y, h - y) / 45, 0, 1)
-            thin = (1.5 + .7 * swell(xs, y0, f / frames)).clip(.7) * edge * fade
-            half = (thin * (1 - inside) + gap * .84 * inside) / 2
-            keys.append(band(xs, y - half, y + half, 1))
-        anim = ""
-        if moving:
-            ease = ";".join([".4 0 .6 1"] * frames)
-            anim = (f'<animate attributeName="d" dur="26s" repeatCount="indefinite" calcMode="spline" '
-                    f'keySplines="{ease}" values="{";".join(keys + keys[:1])}"/>')
-        shapes.append(f'<path d="{keys[0]}">{anim}</path>')
-    return svg(w, h, word, f'<g transform="scale(.5)" fill="url(#s)">{"".join(shapes)}</g>',
-               gradient("s", SUNSET[mode], x1=0, y1=120, x2=30, y2=2 * h - 120))
+FULL, GAP = 1692, 16  # units across the page (GitHub shows it 846px wide), and between tiles
 
 
-def planet(rng, cx, cy, r):
-    """The striped Amelix planet, redrawn with a new surface every time."""
-    flow, out, y = Flow(rng, amp=r * .1), [], -r * 1.25
-    while y < r * 1.25:
-        xs = np.linspace(-r, r, 90)
-        mid = y + flow(xs * 3.2, y * 2, 0)
-        t = r * .036 * (1 + .5 * flow(xs * 2, y * 3 + 400, .3) / (r * .1))
-        lim = np.sqrt(np.clip(r * r - xs * xs, 0, None))
-        a, b = np.clip(mid - t, -lim, lim), np.clip(mid + t, -lim, lim)
-        if (b - a).max() > .5:
-            out.append(f'<path d="{band(xs + cx, a + cy, b + cy)}"/>')
-        y += r * .118
-    return f'<g transform="scale(.5)" fill="url(#p)">{"".join(out)}</g>', gradient(
-        "p", SUNSET["dark"], x1=2 * cx, y1=2 * (cy - r), x2=2 * cx, y2=2 * (cy + r))
+def tile(pct, h, at, label, draw, defs="", bg="#000", r=20, stroke=None, below=GAP, glass=False):
+    """at: where the tile sits in its row, e.g. "first", "middle", "last" or "only"."""
+    w = FULL * pct / 100
+    left = 0 if at in ("first", "only") else GAP / 2
+    vw = w - left - (0 if at in ("last", "only") else GAP / 2)
+    body, more = draw(vw, h)
+    edge = f'<rect x="1" y="1" width="{n(vw - 2)}" height="{h - 2}" rx="{n(r - 1)}" fill="none" stroke="{stroke}" stroke-width="2"/>' if stroke else ""
+    fill = f'<rect width="{n(vw)}" height="{h}" fill="{bg}"/>' if bg else ""
+    shade = ""
+    if glass:  # a window: a bright rim, and a shadow that stays inside the image
+        edge = edge.replace('stroke="#fff"', 'stroke="#fff" stroke-opacity=".16"')
+        shade = f'<rect x="16" y="{h - 70}" width="{n(vw - 32)}" height="76" rx="{r}" filter="url(#shade)" opacity=".5"/>'
+        defs += '<filter id="shade" x="-10%" y="-60%" width="120%" height="220%"><feGaussianBlur stdDeviation="8"/></filter>'
+    clip = f'<clipPath id="tile"><rect width="{n(vw)}" height="{h}" rx="{r}"/></clipPath>'
+    return svg(n(w), h + below, label, f'<g transform="translate({n(left)})">{shade}<g clip-path="url(#tile)">{fill}{body}</g>{edge}</g>',
+               defs + more + clip)
 
 
-def amelix(rng, members, w=1280, h=360):
-    logo = base64.b64encode((DATA / "amelix.webp").read_bytes()).decode()
-    ball, defs = planet(rng, 1150, 300, 260)
-    body = ball + f'<image x="6" y="-20" width="400" height="400" href="data:image/webp;base64,{logo}"/>'
-    if members:
-        body += text(f"{members:,}", 420, 190, 104, "unbounded-800")
-        body += text("people on the Discord", 426, 246, 34, "instrument-500", "#cfc6d8")
-    else:
-        body += text("Join the Discord", 420, 205, 64, "unbounded-800")
-    return card(w, h, "Amelix Foundation on Discord", body, defs)
+INK = {"dark": "#f0ece8", "light": "#1d1a1c"}
+SOFT = {"dark": "#9a9298", "light": "#6b6369"}
+LINE = {"dark": "#38343a", "light": "#d8d2d4"}
+STRONG, SMALL = "instrument-650", "instrument-500"
 
 
-# ------------------------------------------------------------------ tractatus
-
-BOOKS = ["Ethics", "Being and Time", "Critique of Pure Reason", "Tractatus Logico-Philosophicus",
-         "Thus Spoke Zarathustra", "The World as Will and Representation", "Fear and Trembling",
-         "Beyond Good and Evil", "The Foundations of Arithmetic", "Meditations", "The Republic", "Leviathan",
-         "Monadology", "Pensées", "Philosophical Investigations", "On Certainty"]
-CLOTH = [("#2f8ff0", "#04122b"), ("#cfcbf7", "#1b1a4a"), ("#0f6b45", "#c9f5dc"), ("#133a8f", "#cfe0ff"),
-         ("#3bc6d8", "#052a33"), ("#7a5cf0", "#f0eaff"), ("#38c964", "#04260f"), ("#0b1a3f", "#8fb8ff"),
-         ("#4a1fb8", "#dccfff"), ("#0d4a5e", "#a9ecf7")]
+def embed(im, x, y, w, h):
+    """A PIL image, as WebP inside the SVG."""
+    out = io.BytesIO()
+    im.save(out, "WEBP", quality=90)
+    data = base64.b64encode(out.getvalue()).decode()
+    return f'<image x="{n(x)}" y="{n(y)}" width="{n(w)}" height="{n(h)}" href="data:image/webp;base64,{data}"/>'
 
 
-def tractatus(rng, w=1280, h=420):
-    defs = '<filter id="b" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="70"/></filter>'
-    glow = "".join(
-        f'<ellipse cx="{n(x)}" cy="{n(y)}" rx="{rx}" ry="{ry}" fill="{c}" transform="rotate({n(rng.uniform(8, 24))} {n(x)} {n(y)})"/>'
-        for x, y, rx, ry, c in [
-            (rng.uniform(250, 420), -40, 520, 120, "#2333d8"), (rng.uniform(700, 860), 10, 520, 170, "#4a12ff"),
-            (rng.uniform(980, 1160), -20, 380, 150, "#8a16ff"), (rng.uniform(1050, 1250), 260, 260, 130, "#2a2cf0")])
-    body = f'<g filter="url(#b)">{glow}</g>'
-    # The shelf: a day's pick of books, until it is full.
-    x, end, base, titles, cloth, last = 640, 1226, 372, BOOKS[:], CLOTH[:], None
-    rng.shuffle(titles)
-    while x < end - 34 and titles:
-        t = titles.pop()
-        size = rng.uniform(21, 25)
-        tall = max(width(t, "newsreader-title", size) + 78, rng.uniform(226, 300))
-        if tall > 318:
-            size *= (318 - 78) / (tall - 78)
-            tall = 318
-        thick = min(rng.uniform(40, 62), end - x)
-        color, ink = last, None
-        while color == last:
-            color, ink = rng.choice(cloth)
-        last, top, mid = color, base - tall, x + thick / 2
-        body += f'<rect x="{n(x)}" y="{n(top)}" width="{n(thick - 2)}" height="{n(tall)}" rx="4" fill="{color}"/>'
-        body += f'<rect x="{n(x + 2)}" y="{n(top)}" width="5" height="{n(tall)}" fill="#fff" opacity=".16"/>'
-        body += f'<rect x="{n(x + thick - 10)}" y="{n(top)}" width="8" height="{n(tall)}" fill="#000" opacity=".2"/>'
-        style = rng.randrange(3)
-        for yy in (top + 18, base - 24):
-            if style == 0:
-                body += f'<path d="M{n(x)} {n(yy)}h{n(thick - 2)}M{n(x)} {n(yy + 6)}h{n(thick - 2)}" stroke="{ink}" stroke-width="2" opacity=".75"/>'
-            elif style == 1:
-                body += f'<circle cx="{n(mid - 1)}" cy="{n(yy + 3)}" r="5" fill="{ink}" opacity=".8"/>'
-            else:
-                body += f'<path d="M{n(mid - 1)} {n(yy - 5)}l8 8-8 8-8-8z" fill="none" stroke="{ink}" stroke-width="2" opacity=".8"/>'
-        body += f'<g transform="translate({n(mid - 1)} {n((top + base) / 2)}) rotate(90)">' + text(
-            t, 0, size * .3, size, "newsreader-title", ink, "middle") + "</g>"
-        x += thick
-    body += f'<rect x="616" y="{base}" width="634" height="3" rx="1.5" fill="#fff" opacity=".5"/>'
-    eye = ("M2.1 12C2.1 11.7 2.2 11.38 2.35 11.1C4.28 7.57 7.98 5.38 12 5.38C16.02 5.38 19.72 7.57 21.65 11.1C21.8 11.38 "
-           "21.9 11.7 21.9 12C21.9 12.3 21.8 12.62 21.65 12.9C19.72 16.43 16.02 18.62 12 18.62C7.98 18.62 4.28 16.43 2.35 12.9"
-           "C2.2 12.62 2.1 12.3 2.1 12z")
-    look = rng.choice([-2.4, 0, 2.5])
-    body += (f'<g transform="translate(52 148) scale(5.1)" fill="none" stroke="#fff" stroke-width="1.9" stroke-linejoin="round">'
-             f'<path d="{eye}"/><circle cx="{12 + look}" cy="12" r="3"/></g>')
-    body += text("Tractatus", 188, 250, 104, "newsreader-title", track=-2)
-    return card(w, h, "Tractatus", body, defs)
+ICONS = json.loads((DATA / "icons.json").read_text())
 
 
-# --------------------------------------------------------------- lift tracker
-
-PLATES = [(25, "#62e6a7", 300, 34), (20, "#1f8f63", 300, 30), (15, "#fbbf24", 262, 28), (10, "#9a6a08", 214, 25),
-          (5, "#e6f2ec", 160, 20), (2.5, "#8f9a95", 122, 15), (1.25, "#59625e", 96, 12)]
-
-
-def load(weight, bar=20):
-    """Which plates go on each side of the bar."""
-    side, out = (weight - bar) / 2, []
-    for p in PLATES:
-        while side >= p[0] - 1e-9:
-            out.append(p)
-            side -= p[0]
-    return out
+def icon(name, x, y, size, color):
+    lines = {"web": '<circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2c6 6 6 14 0 20c-6-6-6-14 0-20z"/>',
+             "guide": '<path d="M12 6c-3-2-6-2-10-2v15c4 0 7 0 10 2c3-2 6-2 10-2V4c-4 0-7 0-10 2zM12 6v15"/>'}
+    at = f'transform="translate({n(x)} {n(y)}) scale({size / 24:.3f})"'
+    if name in lines:
+        return f'<g {at} fill="none" stroke="{color}" stroke-width="1.8" stroke-linejoin="round">{lines[name]}</g>'
+    return f'<path {at} fill="{color}" d="{ICONS[name]}"/>'
 
 
-def lift(rng, w=1280, h=420):
-    weight = rng.randrange(36, 73) * 2.5
-    body = ""
-    # 21 days of training, as on the app's dashboard
-    for i in range(21):
-        on = i % 7 in (0, 2, 4) and rng.random() < .9
-        body += f'<rect x="{64 + i % 7 * 34}" y="{282 + i // 7 * 28}" width="16" height="16" rx="4" fill="{"#62e6a7" if on else "#232725"}"/>'
-    logo = ("M10 16l1.5 1.5M14 8l-1.5-1.5M15 2c-1.798 1.998-2.518 3.995-2.807 5.993M16.5 10.5l1 1M17 6l-2.891-2.891"
-            "M2 15c6.667-6 13.333 0 20-6M20 9l.891.891M3.109 14.109L4 15M6.5 12.5l1 1M7 18l2.891 2.891M9 22c1.798-1.998 2.518-3.995 2.807-5.993")
-    body += f'<g transform="translate(56 78) scale(2.7)" fill="none" stroke="#62e6a7" stroke-width="2" stroke-linecap="round"><path d="{logo}"/></g>'
-    body += text("Lift Tracker", 142, 132, 72, "oxanium-600")
-    # what's on the bar
-    num = f"{weight:.1f}"
-    ghost = re.sub(r"\d", "8", num)
-    wn = width(ghost, "dseg7-700", 62)
-    body += text(ghost, 64, 236, 62, "dseg7-700", "#1c1a10") + text(num, 64, 236, 62, "dseg7-700", "#fbbf24")
-    body += text("kg", 64 + wn + 16, 236, 32, "oxanium-600", "#b98a1a")
-    # the bar itself, loaded to match
-    cy, x = 210, 700
-    body += f'<rect x="610" y="{cy - 7}" width="{x - 610}" height="14" fill="url(#steel)"/><rect x="{x}" y="{cy - 34}" width="18" height="68" rx="4" fill="url(#steel)"/>'
-    body += f'<rect x="{x + 18}" y="{cy - 15}" width="{1216 - x - 18}" height="30" rx="4" fill="url(#steel)"/>'
-    x += 24
-    for kg, color, tall, thick in load(weight):
-        thick *= 1.62
-        body += f'<rect x="{n(x)}" y="{n(cy - tall / 2)}" width="{n(thick)}" height="{tall}" rx="8" fill="{color}"/>'
-        body += f'<rect x="{n(x)}" y="{n(cy - tall / 2)}" width="{n(thick)}" height="{tall}" rx="8" fill="url(#round)"/>'
-        ink = "#06140d" if kg in (25, 15, 5, 2.5) else "#fff"
-        body += f'<g transform="translate({n(x + thick / 2)} {cy}) rotate(-90)">' + text(
-            f"{kg:g}", 0, min(thick * .23, 9), min(thick * .66, 27), "oxanium-600", ink, "middle") + "</g>"
-        x += thick + 3
-    body += f'<rect x="{n(x + 3)}" y="{cy - 28}" width="32" height="56" rx="6" fill="#30353a"/><rect x="{n(x + 13)}" y="{cy - 40}" width="12" height="20" rx="4" fill="#fbbf24"/>'
-    defs = (f'<linearGradient id="steel" x2="0" y2="1"><stop stop-color="#5d6763"/><stop offset=".35" stop-color="#d7dfdb"/><stop offset="1" stop-color="#3a413e"/></linearGradient>'
-            '<linearGradient id="round" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".22"/><stop offset=".3" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-opacity=".45"/></linearGradient>')
-    return card(w, h, f"Lift Tracker, with {weight:g} kg on the bar", body, defs, "#0a0b0b")
+def button(pct, at, sign, labels, mode, h=48):
+    """A badge that lines up under a tile. Uses the first of its labels that fits."""
+    def draw(w, h):
+        for label in labels:
+            tw = width(label, SMALL, 23)
+            if 20 + 9 + tw <= w - 18:
+                break
+        x = (w - 29 - tw) / 2
+        return icon(sign, x, h / 2 - 10, 20, SOFT[mode]) + text(label, x + 29, h / 2 + 8, 23, SMALL, INK[mode]), ""
+    return tile(pct, h, at, labels[0], draw, bg=None, r=h / 2, stroke=LINE[mode], below=0)
 
 
-# -------------------------------------------------------------------- glypher
+# ----------------------------------------------------------------------- name
 
-LETTERS = {
-    "G": [".###.", "#....", "#.###", "#...#", ".###."], "L": ["#...", "#...", "#...", "#...", "####"],
-    "Y": ["#...#", ".#.#.", "..#..", "..#..", "..#.."], "P": ["####", "#..#", "####", "#...", "#..."],
-    "H": ["#..#", "#..#", "####", "#..#", "#..#"], "E": ["####", "#...", "###.", "#...", "####"],
-    "R": ["####", "#..#", "####", "#.#.", "#..#"]}
+def hero(rng, word, face, pct, at, mode, moving=True, h=272):
+    """The profile picture, and the word cut out of slowly moving stripes."""
+    gap, step, frames, pic, space = 8.5, 4, 4, 190, 52
 
+    def draw(w, h):
+        font = ImageFont.truetype(str(HERE / "fonts/sora-700.ttf"), 188)
+        box = font.getbbox(word)
+        head = Image.open(face).convert("RGBA")
+        head = head.crop(head.getchannel("A").point(lambda v: 255 * (v > 40)).getbbox())  # centre what can be seen
+        pw = pic * head.width / head.height
+        left = (w - pw - space - box[2] + box[0]) / 2
+        x0, y0 = left + pw + space, (h - box[3] + box[1]) / 2
+        im = Image.new("L", (int(w) + 1, h))
+        ImageDraw.Draw(im).text((x0 - box[0], y0 - box[1]), word, 255, font)
+        mask = np.asarray(im.filter(ImageFilter.GaussianBlur(1.5)), float) / 255
 
-def glypher(rng, moving=True, w=1280, h=420):
-    pitch, size = 20, 16
-    lit, cx = {}, 3
-    for ch in "GLYPHER":
-        for r, row in enumerate(LETTERS[ch]):
-            for c, v in enumerate(row):
-                if v == "#":
-                    lit[cx + c, 8 + r] = "#f4f4f4"
-        if ch == "G":
-            lit[cx + 2, 10] = "#ff3a35"
-        cx += len(LETTERS[ch][0]) + 1
-    body = f'<rect width="{w}" height="{h}" fill="url(#led)"/><rect width="{w}" height="{h}" fill="url(#dim)"/>'
-    # a comet of light sweeping the unlit LEDs, somewhere new each day
-    a, b = rng.uniform(4, 34), rng.uniform(-.5, .5)
-    for c in range(w // pitch):
-        for r in range(h // pitch):
-            v = math.exp(-((c - a - b * (r - 10)) / 2.6) ** 2) * (.05 + .2 * abs(r - 10) / 10)
-            if v > .03 and (c, r) not in lit:
-                body += f'<rect x="{c * pitch + 2}" y="{r * pitch + 2}" width="{size}" height="{size}" rx="3" fill="#fff" opacity="{v:.2f}"/>'
-    for (c, r), color in lit.items():
-        body += f'<rect x="{c * pitch + 2}" y="{r * pitch + 2}" width="{size}" height="{size}" rx="3" fill="{color}"/>'
-    # the 137 LEDs of the phone, playing glyphs recorded from the app
-    g = json.loads((DATA / "glyphs.json").read_text())
-    frames, i, p, s = g["frames"], 0, 28, 23
-    ox, oy = 1046 - 6 * p, 210 - 6 * p
-    body += '<circle cx="1046" cy="210" r="198" fill="#000"/>'
-    # start on a finished glyph, not halfway through a transition
-    sharp = [i for i, f in enumerate(frames) if sum(c in "019" for c in f) > 134 and 30 < f.count("9") < 80]
-    shift = rng.choice(sharp)
-    frames = frames[shift:] + frames[:shift]
-    level = lambda c: f"{.13 + .87 * int(c) / 9:.2f}".lstrip("0")
-    for r, count in enumerate(g["rows"]):
-        for k in range(count):
-            vals = [level(f[i]) for f in frames]
+        xs = np.arange(x0 - 6, x0 + box[2] - box[0] + 7, step, float)
+        flow, shapes = Flow(rng, amp=9), ""
+        for i in range(int((y0 - 16) / gap), int((h - y0 + 16) / gap) + 1):
+            keys = []
+            for f in range(frames if moving else 1):
+                y = (i + .5) * gap + flow(xs, i * gap, f / frames)
+                inside = mask[np.clip(y, 0, h - 1).astype(int), np.clip(xs, 0, w - 1).astype(int)]
+                half = gap * .4 * inside
+                keys.append(band(xs, y - half, y + half))
             anim = ""
-            if moving and len(set(vals)) > 1:
-                anim = (f'<animate attributeName="opacity" dur="{len(frames) * g["step_ms"] / 1000:g}s" calcMode="discrete" '
-                        f'repeatCount="indefinite" values="{";".join(vals)}"/>')
-            body += (f'<rect x="{ox + (6 - count // 2 + k) * p - s / 2}" y="{oy + r * p - s / 2}" width="{s}" height="{s}" '
-                     f'rx="4" fill="#fff" opacity="{vals[0]}">{anim}</rect>')
-            i += 1
-    defs = (f'<pattern id="led" width="{pitch}" height="{pitch}" patternUnits="userSpaceOnUse"><rect x="2" y="2" width="{size}" height="{size}" rx="3" fill="#181818"/></pattern>'
-            '<radialGradient id="dim" cx=".5" cy=".5" r=".62"><stop offset=".45" stop-opacity="0"/><stop offset="1" stop-opacity=".95"/></radialGradient>')
-    return card(w, h, "Glypher", body, defs)
+            if moving:
+                ease = ";".join([".4 0 .6 1"] * frames)
+                anim = (f'<animate attributeName="d" dur="26s" repeatCount="indefinite" calcMode="spline" '
+                        f'keySplines="{ease}" values="{";".join(keys + keys[:1])}"/>')
+            shapes += f'<path d="{keys[0]}">{anim}</path>'
+        body = embed(head, left, (h - pic) / 2, pw, pic) + f'<g transform="scale(.5)" fill="url(#s)">{shapes}</g>'
+        return body, gradient("s", ROSE[mode], x1=0, y1=2 * y0, x2=0, y2=2 * (h - y0))
+    return tile(pct, h, at, word, draw, bg=None, r=14, stroke=LINE[mode], below=0)
+
+
+def amelix(members, pct, at, mode, h=272):
+    logo = Image.open(DATA / "amelix.webp").convert("RGBA")
+    flat = Image.new("RGBA", logo.size, INK[mode])
+    flat.putalpha(logo.getchannel("A"))
+
+    def draw(w, h):
+        lh = 164
+        lw = lh * logo.width / logo.height
+        line = f"{members:,} members" if members else "On Discord"
+        tw, bw = width(line, STRONG, 30), width("Join", STRONG, 24) + 82
+        left = (w - lw - 40 - max(tw, bw)) / 2
+        x = left + lw + 40
+        body = embed(flat, left, (h - lh) / 2, lw, lh) + text(line, x, 126, 30, STRONG, INK[mode])
+        body += f'<rect x="{n(x)}" y="148" width="{n(bw)}" height="48" rx="24" fill="none" stroke="{SOFT[mode]}" stroke-width="2"/>'
+        return body + icon("discord", x + 21, 160, 24, INK[mode]) + text("Join", x + 55, 180, 24, STRONG, INK[mode]), ""
+    return tile(pct, h, at, "Amelix Foundation", draw, bg=None, r=14, stroke=LINE[mode], below=0)
+
+
+# ----------------------------------------------------------------------- apps
+
+def app_icon(repo, x, y, size, mode):
+    """The app's own launcher icon, with the corners a phone would give it."""
+    path = next((DATA / "icons").glob(f"{repo}.*"))
+    kind = {"svg": "svg+xml"}.get(path.suffix[1:], path.suffix[1:])
+    data = base64.b64encode(path.read_bytes()).decode()
+    r = size * .225
+    return (f'<clipPath id="icon"><rect x="{n(x)}" y="{n(y)}" width="{size}" height="{size}" rx="{n(r)}"/></clipPath>'
+            f'<image x="{n(x)}" y="{n(y)}" width="{size}" height="{size}" clip-path="url(#icon)" href="data:image/{kind};base64,{data}"/>'
+            f'<rect x="{n(x)}" y="{n(y)}" width="{size}" height="{size}" rx="{n(r)}" fill="none" stroke="{LINE[mode]}" stroke-width="2"/>')
+
+
+def app(repo, name, about, pct, at, mode, h=226, size=112):
+    def draw(w, h):
+        return (app_icon(repo, (w - size) / 2, 4, size, mode) + text(name, w / 2, size + 54, 31, STRONG, INK[mode], "middle")
+                + text(about, w / 2, size + 90, 23, SMALL, SOFT[mode], "middle")), ""
+    return tile(pct, h, at, f"{name}. {about}", draw, bg=None, r=0)
 
 
 # ------------------------------------------------------------- terminal tools
 
-BASE, INK = "#181825", "#cdd6f4"
-CW, LH = 9.6, 20
+TERM, TEXT = "#1e1e2e", "#cdd6f4"
+CW, LH, BAR = 9.6, 20, 56
 
 
-def loopfetch(w=730, h=400):
+def window(pct, at, name, about, draw, h=444):
+    """A macOS window with a drawing in it."""
+    def both(w, h):
+        body, defs = draw(w, h)
+        a, b = width(name, "instrument-650", 25), width(about, "instrument-500", 24)
+        x = max((w - a - b - 14) / 2, 134)
+        lights = "".join(f'<circle cx="{32 + i * 40}" cy="{BAR // 2}" r="11.5" fill="{c}" stroke="{e}"/>' for i, (c, e) in enumerate(
+            [("#ff5f57", "#e0443e"), ("#febc2e", "#dea123"), ("#28c840", "#1aab29")]))
+        body += (f'<rect width="{n(w)}" height="{BAR}" fill="url(#bar)"/><path d="M0 {BAR}h{n(w)}" stroke="#11111b" stroke-width="2"/>{lights}'
+                 + text(name, x, 37, 25, "instrument-650", "#e4e6f1") + text(about, x + a + 14, 37, 24, "instrument-500", "#9399b2"))
+        return body, defs + '<linearGradient id="bar" x2="0" y2="1"><stop stop-color="#3b3b52"/><stop offset="1" stop-color="#2f2f43"/></linearGradient>'
+    return tile(pct, h, at, f"{name}, {about}", both, bg=TERM, r=20, stroke="#fff", glass=True, below=28)
+
+
+def loopfetch(w, h):
     """A real `loopfetch --once`, redrawn cell by cell."""
     rows = json.loads((DATA / "loopfetch.json").read_text())
-    ox, oy = (w - 71 * CW) / 2, (h - len(rows) * LH) / 2 - 2
+    k = min((w - 40) / (71 * CW), (h - BAR - 24) / (len(rows) * LH))
+    ox, oy = 0, 0
     body = ""
     for r, row in enumerate(rows):
         y = oy + r * LH
         for x, chars, fg, bg, bold in row:
-            fill, px = INK if fg == "default" else f"#{fg}", ox + x * CW
+            fill, px = TEXT if fg == "default" else f"#{fg}", ox + x * CW
             if bg != "default":
                 body += f'<rect x="{n(px)}" y="{n(y + 1)}" width="{n(len(chars) * CW + .3)}" height="{LH - 2}" fill="#{bg}"/>'
             plain = ""
-            for k, ch in enumerate(chars):
-                gx, my, mx = px + k * CW, y + LH / 2, px + k * CW + CW / 2
+            for i, ch in enumerate(chars):
+                gx, my, mx = px + i * CW, y + LH / 2, px + i * CW + CW / 2
                 corner = {"╭": (1, 1), "╮": (-1, 1), "╰": (1, -1), "╯": (-1, -1)}.get(ch)
                 line = None
                 if ch == "─":
@@ -406,10 +325,10 @@ def loopfetch(w=730, h=400):
             if plain.strip():
                 # keep to the cell grid: 0.6em is JetBrains Mono's advance
                 body += text(plain, px, y + 14.8, CW / .6, f"jetbrains-{700 if bold else 400}", fill)
-    return card(w, h, "loopfetch showing system information in a terminal", body, "", BASE, 18)
+    x, y = (w - 71 * CW * k) / 2 - CW * k / 2, BAR + (h - BAR - len(rows) * LH * k) / 2
+    return f'<g transform="translate({n(x)} {n(y)}) scale({k:.3f})">{body}</g>', ""
 
-
-def kava(moving=True, w=474, h=400):
+def kava(w, h, moving=True):
     """Six seconds of `kava --demo`, bar for bar."""
     k = json.loads((DATA / "kava.json").read_text())
     f, blend = np.array(k["bars"], float), 12
@@ -417,7 +336,7 @@ def kava(moving=True, w=474, h=400):
         a = (i + 1) / (blend + 1)
         f[-blend + i] = f[-blend + i] * (1 - a) + f[0] * a
     f = np.roll(f / f.max(), -int(f.sum(axis=1).argmax()), axis=0)  # open on the loudest moment
-    count, left, base, tall = f.shape[1], 30, h - 34, h - 72
+    count, left, base, tall = f.shape[1], 28, h - 28, h - BAR - 56
     step = (w - 2 * left) / count
     body = ""
     for c in range(count):
@@ -428,33 +347,105 @@ def kava(moving=True, w=474, h=400):
             t = f'dur="{len(f) / k["fps"]:g}s" repeatCount="indefinite"'
             anim = (f'<animate attributeName="height" {t} values="{";".join(hs)}"/>'
                     f'<animate attributeName="y" {t} values="{";".join(ys)}"/>')
-        body += f'<rect x="{n(left + c * step + 2)}" width="{n(step - 4)}" y="{ys[0]}" height="{hs[0]}">{anim}</rect>'
+        body += f'<rect x="{n(left + c * step + 3)}" width="{n(step - 6)}" y="{ys[0]}" height="{hs[0]}">{anim}</rect>'
     ramp = [(0, "#2d1b69"), (.25, "#6a2c91"), (.5, "#c13584"), (.75, "#ff6b9d"), (1, "#ffd56b")]
-    return card(w, h, "kava drawing an audio spectrum in a terminal", f'<g fill="url(#k)">{body}</g>',
-                gradient("k", ramp, x1=0, y1=base, x2=0, y2=base - tall * .85), BASE, 18)
+    return (f'<g fill="url(#k)">{body}</g>',
+            gradient("k", ramp, x1=0, y1=base, x2=0, y2=base - tall))
+
+
+# --------------------------------------------------------------------- crates
+
+def panes(rng, c):
+    a, b = rng.randrange(24, 46), rng.randrange(16, 34)
+    return f'<g fill="none" stroke="{c}" stroke-width="3"><rect x="2" y="2" width="68" height="48" rx="5"/><path d="M{a} 2v48M{a} {b}h{70 - a}"/></g>'
+
+
+def knobs(rng, c):
+    out = ""
+    for y in (8, 26, 44):
+        x = rng.randrange(10, 62)
+        out += f'<path d="M2 {y}h68" stroke="{c}" stroke-width="3" opacity=".5"/><circle cx="{x}" cy="{y}" r="7" fill="{c}"/>'
+    return out
+
+
+def swatches(rng, c):
+    hue = rng.random() * 360
+    return "".join(f'<rect x="{k * 14 + 1}" y="2" width="14.5" height="48" fill="hsl({(hue + k * 32) % 360:.0f} 78% {66 - k * 5}%)"/>' for k in range(5))
+
+
+def link(rng, c):
+    y = [rng.randrange(8, 44) for _ in range(3)]
+    return (f'<path d="M9 {y[0]}L37 {y[1]}" stroke="{c}" stroke-width="3"/><path d="M37 {y[1]}L63 {y[2]}" stroke="{c}" stroke-width="3" stroke-dasharray="5 6"/>'
+            f'<circle cx="9" cy="{y[0]}" r="7" fill="{c}"/><circle cx="37" cy="{y[1]}" r="7" fill="{c}"/><circle cx="63" cy="{y[2]}" r="6" fill="none" stroke="{c}" stroke-width="3"/>')
+
+
+def cube(rng, c):
+    yaw, pitch = rng.uniform(.2, 1.3), rng.uniform(.4, .8)
+    pts = []
+    for i in range(8):
+        x, y, z = ((i >> b & 1) * 2 - 1 for b in range(3))
+        x, z = x * math.cos(yaw) - z * math.sin(yaw), x * math.sin(yaw) + z * math.cos(yaw)
+        y, z = y * math.cos(pitch) - z * math.sin(pitch), y * math.sin(pitch) + z * math.cos(pitch)
+        s = 62 / (z + 4.2)
+        pts.append((36 + x * s, 26 + y * s))
+    edges = "".join(f"M{n(pts[i][0])} {n(pts[i][1])}L{n(pts[i | b][0])} {n(pts[i | b][1])}" for i in range(8) for b in (1, 2, 4) if not i & b)
+    return f'<path d="{edges}" fill="none" stroke="{c}" stroke-width="2.6" stroke-linecap="round"/>'
+
+
+MARKS = {"panes": panes, "knobs": knobs, "swatches": swatches, "link": link, "cube": cube}
+
+
+def crate(rng, name, lines, mark, pct, at, mode, h=158):
+    ink, soft, line = {"dark": ("#e6ebf0", "#9198a1", "#30363d"), "light": ("#1f2328", "#59636e", "#d1d9e0")}[mode]
+
+    def draw(w, h):
+        body = f'<g transform="translate({n(w - 88)} 20) scale(.95)">{MARKS[mark](rng, soft)}</g>'
+        body += text(name, 20, 52, 28, "jetbrains-700", ink)
+        for k, s in enumerate(lines):
+            body += text(s, 20, 104 + k * 31, 24, fill=soft)
+        return body, ""
+    return tile(pct, h, at, name, draw, bg=None, r=14, stroke=line)
+
+
+def chip(sign, label, mode):
+    """A badge that keeps its own size, for the bottom of the page."""
+    ink, line = {"dark": ("#c4ccd4", "#30363d"), "light": ("#3b434b", "#d1d9e0")}[mode]
+    w = round(width(label, "instrument-500", 13.5) + 44)
+    body = (f'<rect x=".5" y=".5" width="{w - 1}" height="27" rx="13.5" fill="none" stroke="{line}"/>'
+            + icon(sign, 11, 7, 14, ink) + text(label, 31, 18.8, 13.5, "instrument-500", ink))
+    return svg(w, 28, label, body)
 
 
 # ------------------------------------------------------------------ languages
 
-def languages(rows, mode, w=1280):
-    """rows: (name, share, [repos]). One measure, so one colour."""
-    ink, soft, track, bar = {
-        "dark": ("#f0f3f6", "#9198a1", "#21262d", "#e05c94"), "light": ("#1f2328", "#59636e", "#eaeef2", "#cf3f7c")}[mode]
-    rh, x0, x1 = 62, 236, 744
-    top, body = rows[0][1], ""
-    for i, (name, share, repos) in enumerate(rows):
-        y = i * rh + rh / 2
-        body += text(name, 4, y + 9, 27, "instrument-650", ink)
-        body += f'<rect x="{x0}" y="{n(y - 10)}" width="{x1 - x0}" height="20" rx="4" fill="{track}"/>'
-        body += f'<path d="M{x0} {n(y - 10)}h{n(max(share * (x1 - x0) - 4, 1))}q4 0 4 4v12q0 4-4 4H{x0}z" fill="{bar}"/>'
-        body += text(f"{share * 100:.1f}%", x1 + 112, y + 9, 27, "instrument-650", ink, "end")
-        label, shown = "", repos[:]
-        while shown:
-            more = len(repos) - len(shown)
-            label = ", ".join(shown) + (f" +{more}" if more else "")
-            if width(label, "instrument-500", 24) <= w - x1 - 150:
-                break
-            shown.pop()
-        body += text(label, x1 + 146, y + 8, 24, "instrument-500", soft)
+# from GitHub's own list, github-linguist/linguist
+LANGUAGES = {
+    "Astro": "#ff5a03", "C": "#555555", "C#": "#7355dd", "C++": "#f34b7d", "CSS": "#663399", "Dart": "#00B4AB",
+    "GLSL": "#5686a5", "Go": "#00ADD8", "HTML": "#e34c26", "Java": "#b07219", "JavaScript": "#f1e05a",
+    "Kotlin": "#A97BFF", "Lua": "#000080", "Nix": "#7e7eff", "PL/pgSQL": "#336790", "Python": "#3572A5",
+    "Rust": "#dea584", "SCSS": "#c6538c", "Shell": "#89e051", "Svelte": "#ff3e00", "Swift": "#F05138",
+    "TypeScript": "#3178c6", "Typst": "#239dad", "Vue": "#41b883", "Zig": "#ec915c"}
+
+
+def languages(rows, mode, w=FULL):
+    """rows: (name, share, colour), drawn the way GitHub draws a repo's languages."""
+    ink, soft = {"dark": ("#f0f3f6", "#9198a1"), "light": ("#1f2328", "#59636e")}[mode]
+    x, body, gap = 0, "", 4
+    for name, share, color in rows:
+        size = share * w
+        body += f'<rect x="{n(x)}" width="{n(max(size - gap, 2))}" height="20" fill="{color}"/>'
+        x += size
+    body = f'<g clip-path="url(#bar)">{body}</g>'
+    items = [(name, f"{share * 100:.1f}%", color) for name, share, color in rows]
+    sizes = [(width(a, "instrument-650", 25), width(b, "instrument-500", 25)) for a, b, _ in items]
+    room = (w - sum(a + b + 33 for a, b in sizes)) / max(len(items) - 1, 1)
+    space = min(40, room) if room >= 14 else 32  # one line if it can be, two if not
+    x, y = 0, 66
+    for (name, pct, color), (a, b) in zip(items, sizes):
+        if x + a + b + 33 > w + 1:
+            x, y = 0, y + 42
+        body += f'<circle cx="{n(x + 8)}" cy="{y - 9}" r="8" fill="{color}"/>'
+        body += text(name, x + 24, y, 25, "instrument-650", ink) + text(pct, x + 33 + a, y, 25, fill=soft)
+        x += a + b + 33 + space
     label = "Languages: " + ", ".join(f"{a} {b * 100:.1f}%" for a, b, _ in rows)
-    return svg(w, len(rows) * rh, label, body)
+    return svg(w, y + 12, label, body, f'<clipPath id="bar"><rect width="{w - gap}" height="20" rx="10"/></clipPath>')
