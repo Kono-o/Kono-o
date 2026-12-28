@@ -233,19 +233,10 @@ def hero(rng, word, face, pct, at, mode, moving=True, h=272):
     return tile(pct, h, at, word, draw, bg=None, r=14, stroke=LINE[mode], below=0)
 
 
-SUNSET = {  # the Amelix logo's own colours, top to bottom
-    "dark": ["#ffbe8f", "#ff8450", "#f2608f", "#a65cf0", "#6f63f5"],
-    "light": ["#f08a3c", "#e8562a", "#d63a72", "#8436d1", "#3f2fc9"],
-}
-
-
 def amelix(members, pct, at, mode, h=272):
     logo = Image.open(DATA / "amelix.webp").convert("RGBA")
-    stops = [[int(c[i:i + 2], 16) for i in (1, 3, 5)] for c in SUNSET[mode]]
-    down = np.linspace(0, len(stops) - 1, logo.height)
-    column = np.stack([np.interp(down, range(len(stops)), channel) for channel in zip(*stops)], axis=1)
-    tinted = Image.fromarray(np.repeat(column[:, None], logo.width, axis=1).astype("uint8")).convert("RGBA")
-    tinted.putalpha(logo.getchannel("A"))
+    flat = Image.new("RGBA", logo.size, INK[mode])
+    flat.putalpha(logo.getchannel("A"))
 
     def draw(w, h):
         lh = 164
@@ -254,9 +245,9 @@ def amelix(members, pct, at, mode, h=272):
         tw, bw = width(line, STRONG, 30), width("Join", STRONG, 24) + 82
         left = (w - lw - 40 - max(tw, bw)) / 2
         x = left + lw + 40
-        body = embed(tinted, left, (h - lh) / 2, lw, lh) + text(line, x, 126, 30, STRONG, INK[mode])
-        body += f'<rect x="{n(x)}" y="148" width="{n(bw)}" height="48" rx="24" fill="#5865f2"/>'
-        return body + icon("discord", x + 21, 160, 24, "#fff") + text("Join", x + 55, 180, 24, STRONG), ""
+        body = embed(flat, left, (h - lh) / 2, lw, lh) + text(line, x, 126, 30, STRONG, INK[mode])
+        body += f'<rect x="{n(x)}" y="148" width="{n(bw)}" height="48" rx="24" fill="none" stroke="{SOFT[mode]}" stroke-width="2"/>'
+        return body + icon("discord", x + 21, 160, 24, INK[mode]) + text("Join", x + 55, 180, 24, STRONG, INK[mode]), ""
     return tile(pct, h, at, "Amelix Foundation", draw, bg=None, r=14, stroke=LINE[mode], below=0)
 
 
