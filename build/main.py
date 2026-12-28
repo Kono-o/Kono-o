@@ -4,50 +4,60 @@
     python build/main.py               # today's page
     python build/main.py 2027-01-01    # any other day's
 """
+import base64
 import io
 import json
 import os
 import random
+import re
 import sys
 import tomllib
-import urllib.error
 import urllib.request
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
+from html import escape
 from pathlib import Path
 
 from PIL import Image, ImageDraw
 
 import art
+from launcher import Launcher
 
 ROOT = Path(__file__).parent.parent
 ASSETS = ROOT / "assets"
+ICONS = ASSETS / "icons"       # the last good icons
 CACHE = ASSETS / "cache.json"  # the last answers from GitHub and Discord
 conf = tomllib.loads((ROOT / "build/profile.toml").read_text())
 user = conf["user"]
 # The pictures live on their own branch, as a single commit that is replaced every
-# day. That keeps a megabyte of new SVG a day out of the history of main.
+# time. That keeps a megabyte of new SVG a day out of the history of main.
 PICTURES = f"https://raw.githubusercontent.com/{user}/{user}/art"
 
 old = json.loads(CACHE.read_text()) if CACHE.exists() else {}
 new = {}
 
 
-def fetch(url, optional=False):
-    """GET some JSON. If the site is down, use the last answer it gave."""
+def warn(what, e):
+    print(f"::warning::{what}: {e}", file=sys.stderr)  # shows up on the workflow's page
+
+
+def get(url):
     req = urllib.request.Request(url, headers={"User-Agent": "profile-readme"})
     if "api.github.com" in url and os.environ.get("GITHUB_TOKEN"):
         req.add_header("Authorization", f"Bearer {os.environ['GITHUB_TOKEN']}")
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return r.read()
+
+
+def fetch(url, optional=False):
+    """Some JSON, None if it's optional and isn't there, or ... if the site is down."""
     try:
-        with urllib.request.urlopen(req, timeout=20) as r:
-            return json.load(r)
-    except urllib.error.HTTPError as e:
-        if optional and e.code == 404:
-            return None
-        print(f"{url}: {e}", file=sys.stderr)
+        return json.loads(get(url))
     except (OSError, ValueError) as e:
-        print(f"{url}: {e}", file=sys.stderr)
+        if optional and getattr(e, "code", None) == 404:
+            return None
+        warn(url, e)
     return ...
 
 
@@ -60,11 +70,26 @@ def cached(key, value):
 
 repos = fetch(f"https://api.github.com/users/{user}/repos?type=owner&per_page=100")
 if repos is not ...:  # keep only what's needed, and only what anyone can see
-    repos = [{"name": r["name"], "fork": r["fork"]} for r in repos if not r["private"]]
+    keep = ("name", "fork", "archived", "description", "homepage")
+    repos = [{k: r[k] for k in keep} for r in repos if not r["private"]]
 repos = cached("repos", repos)
 if repos is None:
     sys.exit("GitHub didn't answer and there is no earlier answer to use")
-public = {r["name"] for r in repos}
+public = {r["name"]: r for r in repos}
+
+# Follow renames. GitHub sends the old name on to the new one.
+listed = conf["app"] + conf["terminal"] + conf["crate"] + conf["other"]
+for p in listed:
+    p["was"] = p["repo"]
+    if p["repo"] not in public:
+        now = fetch(f"https://api.github.com/repos/{user}/{p['repo']}", optional=True)
+        name = cached(f"renamed/{p['repo']}", now if now in (None, ...) else now["name"])
+        p["repo"] = name if name in public else p["repo"]
+
+# A repo that isn't on the page yet joins the row at the bottom.
+known = {p["repo"] for p in listed} | {user, *conf["hide"]}
+conf["other"] += [{"repo": name, "was": name} for name, r in sorted(public.items())
+                  if name not in known and not r["fork"] and not r.get("archived")]
 
 counted = sorted(r["name"] for r in repos if not r["fork"] and r["name"] not in conf["skip_languages"])
 total, where = Counter(), defaultdict(Counter)
@@ -95,19 +120,59 @@ discord = f"https://discord.gg/{conf['discord']}"
 
 
 def profile_picture():
-    """Today's avatar, or the one saved in build/data if GitHub won't give it up."""
+    """The avatar as it is now, or the last one if GitHub won't give it up."""
     try:
-        with urllib.request.urlopen(f"https://github.com/{user}.png?size=460", timeout=20) as r:
-            im = Image.open(io.BytesIO(r.read())).convert("RGBA").resize((460, 460))
+        im = Image.open(io.BytesIO(get(f"https://github.com/{user}.png?size=460"))).convert("RGBA").resize((460, 460))
     except OSError as e:
-        print(f"avatar: {e}", file=sys.stderr)
-        return ROOT / "build/data/face.webp"
+        warn("avatar", e)
+        last = ASSETS / "face.webp"
+        return last if last.exists() else ROOT / "build/data/face.webp"
     if im.getextrema()[3][0] == 255:  # no see-through parts, so make it round
         mask = Image.new("L", im.size)
         ImageDraw.Draw(mask).ellipse((8, 8, 452, 452), fill=255)
         im.putalpha(mask)
     im.save(ASSETS / "face.webp", quality=88)
     return ASSETS / "face.webp"
+
+
+def newest(name, make):
+    """Draw an icon from what's in its repo now. If that fails, keep the last good one."""
+    path = ICONS / name
+    try:
+        path.write_bytes(make())
+    except Exception as e:  # whatever is wrong with one icon, the page still goes out
+        warn(f"icon {name}", repr(e))
+    return path if path.exists() else None
+
+
+def raw(repo, path):
+    return get(f"https://raw.githubusercontent.com/{user}/{repo}/HEAD/{path}")
+
+
+def app_icon(p):
+    """The file named in the profile, or else the launcher icon in the app's Android project."""
+    repo = p["repo"]
+    if "icon" not in p:
+        tree = json.loads(get(f"https://api.github.com/repos/{user}/{repo}/git/trees/HEAD?recursive=1"))
+        return Launcher([f["path"] for f in tree["tree"]], lambda path: raw(repo, path)).draw().encode()
+    data, kind = raw(repo, p["icon"]), "svg+xml"
+    if not p["icon"].endswith(".svg"):
+        im = Image.open(io.BytesIO(data)).convert("RGBA")
+        im.thumbnail((288, 288))
+        out = io.BytesIO()
+        im.save(out, "WEBP", quality=92)
+        data, kind = out.getvalue(), "webp"
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"><image width="1" height="1" '
+            f'href="data:image/{kind};base64,{base64.b64encode(data).decode()}"/></svg>\n').encode()
+
+
+def server_logo():
+    im = Image.open(io.BytesIO(raw(*conf["logo"].split("/", 1)))).convert("RGBA")
+    im = im.crop(im.getchannel("A").getbbox())
+    im.thumbnail((560, 560))
+    out = io.BytesIO()
+    im.save(out, "WEBP", quality=90)
+    return out.getvalue()
 
 
 # --------------------------------------------------------------------- pictures
@@ -144,7 +209,7 @@ def picture(name, alt, width=None):
 
 
 def a(href, inner):
-    return f'<a href="{href}">{inner}</a>' if href else inner
+    return f'<a href="{escape(href)}">{inner}</a>' if href else inner
 
 
 def repo_url(repo):
@@ -156,30 +221,34 @@ def themed(name, draw):
         files[f"{name}-{mode}"] = draw(mode)
 
 
-ASSETS.mkdir(exist_ok=True)
+ICONS.mkdir(parents=True, exist_ok=True)
 face = profile_picture()
+with ThreadPoolExecutor(8) as pool:
+    logo = pool.submit(newest, "amelix.webp", server_logo)
+    icons = list(pool.map(lambda p: newest(f"{p['was']}.svg", lambda: app_icon(p)), conf["app"]))
+logo = logo.result()
 
 # the name, with Amelix beside it
 for mode in ("dark", "light"):
     for still in ("", "-still"):
-        files[f"hero-{mode}{still}"] = art.hero(seeded("hero"), conf["word"], face, 66, "first", mode, moving=not still)
-themed("amelix", lambda mode: art.amelix(members, 34, "last", mode))
+        files[f"hero-{mode}{still}"] = art.hero(seeded("hero"), conf["word"], conf["pixels"], face, 66, "first", mode, moving=not still)
+themed("amelix", lambda mode: art.amelix(logo, members, 34, "last", mode))
 top = picture("hero", conf["word"], 66) + a(discord, picture("amelix", "Join the Amelix Foundation on Discord", 34))
 
 # apps, then a row of badges that lines up under them
 tiles = badges = ""
 for i, p in enumerate(conf["app"]):
     repo, at = p["repo"], place(i, conf["app"])
-    themed(repo, lambda mode: art.app(repo, p["name"], p["line"], p["width"], at, mode))
+    themed(repo, lambda mode: art.app(icons[i], p["name"], p["line"], p["width"], at, mode))
     tiles += a(repo_url(repo), picture(repo, f"{p['name']}. {p['line']}", p["width"]))
 
     p["go"] = []
-    if "web" in p:
-        p["go"].append(("web", ["Web"], p["web"], "website"))
-    if "guide" in p:
-        p["go"].append(("guide", ["Guide"], p["guide"], "developer guide"))
+    site = (public.get(repo, {}).get("homepage") or "").strip()
+    if re.match(r"https?://", site):
+        p["go"].append(("guide", ["Guide"], site, "developer guide") if p.get("site") == "guide" else ("web", ["Web"], site, "website"))
     if version[repo]:
-        p["go"].append(("android", [version[repo], "APK"], p.get("android") or f"{repo_url(repo)}/releases/latest", "Android app"))
+        page = site.rstrip("/") + p["android"] if site and "android" in p else f"{repo_url(repo)}/releases/latest"
+        p["go"].append(("android", [version[repo], "APK"], page, "Android app"))
     if not p["go"]:
         p["go"].append(("github", ["Source"], repo_url(repo), "source code"))
     for k, (sign, labels, href, what) in enumerate(p["go"]):
@@ -193,9 +262,9 @@ terminals = ""
 for i, p in enumerate(conf["terminal"]):
     repo, at = p["repo"], place(i, conf["terminal"])
     line = p["line"] + ("" if repo in public else ", not public yet")
-    files[repo] = art.window(p["width"], at, repo, line, getattr(art, repo))
-    if repo == "kava":
-        files["kava-still"] = art.window(p["width"], at, repo, line, lambda w, h: art.kava(w, h, moving=False))
+    files[repo] = art.window(p["width"], at, repo, line, getattr(art, p["was"]))
+    if p["was"] == "kava":
+        files[f"{repo}-still"] = art.window(p["width"], at, repo, line, lambda w, h: art.kava(w, h, moving=False))
     terminals += a(repo_url(repo), picture(repo, f"{repo}, {line}", p["width"]))
 
 # crates, and the rest
@@ -222,7 +291,10 @@ def described(p, name):
     href = repo_url(p["repo"])
     name = f"**[{name}]({href})**" if href else f"**{name}** (not public yet)"
     go = "".join(f" [{what[0].upper() + what[1:]}]({href})." for _, _, href, what in p.get("go", []) if what != "source code")
-    return f"- {name}: {p.get('about') or ' '.join(p['lines']) + '.'}{go}"
+    about = p.get("about") or " ".join(p.get("lines", []))
+    if not about:  # not in the profile, so take GitHub's word for it
+        about = re.sub(r"([\\`*_\[\]<>|~])", r"\\\1", " ".join((public[p["repo"]].get("description") or "").split()))
+    return f"- {name}" + (f": {about.rstrip('.')}." if about else "") + go
 
 
 share = ", ".join(f"{lang} {size * 100:.1f}%" for lang, size, _ in langs)
@@ -239,7 +311,7 @@ out = [
     *[described(p, p["name"]) for p in conf["app"]],
     *[described(p, p["repo"]) for p in conf["terminal"] + conf["crate"] + conf["other"]],
     f"- **[Amelix Foundation]({discord})**: the Discord server.",
-    "", f"The language bar goes by size of code, across {len(counted)} public repos. A script redraws the page every night: [see how it works](build).",
+    "", f"The language bar goes by size of code, across {len(counted)} public repos. A script redraws the page every hour from what's in the repos: [see how it works](build).",
     "", "</details>", "",
 ]
 (ROOT / "README.md").write_text("\n".join(out))

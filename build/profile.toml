@@ -3,24 +3,50 @@
 
 user = "Kono-o"
 word = "Kono"
+
+# the word as it's drawn: every # is one pixel
+pixels = """
+###.....####.....................................
+###....####......................................
+###...####.......................................
+###..####.......#####.....###.####.......#####...
+###.####.......#######....#########.....#######..
+#######.......#########...##########...#########.
+######.......####...####..####...###..####...####
+######.......###.....###..###....###..###.....###
+#######......###.....###..###....###..###.....###
+###.####.....###.....###..###....###..###.....###
+###..####....####...####..###....###..####...####
+###...####....#########...###....###...#########.
+###....####....#######....###....###....#######..
+###.....####....#####.....###....###.....#####...
+"""
 intro = "Hi, I'm Kono, `kon.oo` on Discord. I make Android and web apps, terminal tools, and the Rust crates those tools run on."
 
 # invite code for the Amelix server; the member count comes from it
 discord = "FabqwVzgyD"
+logo = "amelix-assets/out/logo-bw-no-grad.png"
 
 # left out of the language count: other people's Blender add-ons live in dotfiles
 skip_languages = ["dotfiles", "Kono-o"]
 languages_shown = 8
 
-# --- apps. "web" and "guide" add a button; the Android one appears with the first release.
+# New public repos join the row at the bottom by themselves, unless they're named here.
+hide = []
+
+# --- apps. The icon, the website and the version all come from the repo.
+#
+# icon     a file in the repo to use when its launcher icon only exists once the app is built
+# site     "guide" if the repo's website is a guide instead of the app itself
+# android  where on that website the Android app is, if not on the releases page
 
 [[app]]
 repo = "tractatus"
 line = "Reading diary and essays"
 name = "Tractatus"
 width = 20
-web = "https://tractatus-opal.vercel.app"
-android = "https://tractatus-opal.vercel.app/app"
+icon = "static/icon-512.png"
+android = "/app"
 about = "Keep a diary of the books you read, publish essays, and follow readers whose shelves you'd like to browse."
 
 [[app]]
@@ -28,7 +54,7 @@ repo = "glypher"
 line = "For the Nothing (4a) Pro"
 name = "Glypher"
 width = 20
-guide = "https://kono-o.github.io/glypher/"
+site = "guide"
 about = "Decides what the 137 LEDs on the back of a Nothing Phone (4a) Pro show: a clock, the song that's playing, whoever is calling. Pick from hundreds of glyphs or draw your own."
 
 [[app]]
@@ -36,7 +62,6 @@ repo = "lift-tracker"
 line = "Workout log, online or off"
 name = "Lift Tracker"
 width = 20
-web = "https://lift-tracker-self.vercel.app"
 about = "A workout log that works without signal, and raises the weight when you hit your targets."
 
 [[app]]
@@ -51,7 +76,6 @@ repo = "stratos"
 line = "Open music player"
 name = "Stratos"
 width = 20
-web = "https://stratos-player.vercel.app"
 about = "An Android music player that streams open catalogues, and draws a record's grooves from the song."
 
 # --- terminal tools

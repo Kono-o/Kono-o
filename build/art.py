@@ -14,7 +14,6 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 import numpy as np
-from fontTools.pens.boundsPen import BoundsPen
 from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.ttLib import TTFont
@@ -77,16 +76,6 @@ def _layout(s, font, size, track=0):
 
 def width(s, font, size, track=0):
     return _layout(s, font, size, track)[1]
-
-
-def bounds(s, font, size):
-    """The box around the drawn letters, with y measured down from the baseline."""
-    glyphs, _ = _layout(s, font, size)
-    _, gs, _, upm, _ = _font(font)
-    k, pen = size / upm, BoundsPen(gs)
-    for g, dx in glyphs:
-        gs[g].draw(TransformPen(pen, (k, 0, 0, -k, dx, 0)))
-    return pen.bounds
 
 
 def text(s, x, y, size, font="instrument-500", fill="#fff", anchor="start", track=0, extra=""):
@@ -177,8 +166,7 @@ def button(pct, at, sign, labels, mode, h=48):
 # ----------------------------------------------------------------------- name
 
 def palette(face, size=8):
-    """The main colour of a picture, in all its shades, lightest first. The shades that
-    cover more of the picture come up more often."""
+    """The main colour of a picture, in a few shades, lightest first."""
     pixels = np.asarray(face.resize((115, 115), Image.NEAREST)).reshape(-1, 4)
     found = []
     for r, g, b, a in pixels.tolist():
@@ -191,45 +179,47 @@ def palette(face, size=8):
     found = [c for h, c in found if abs((h - common + .5) % 1 - .5) < .09]
     strip = Image.fromarray(np.array([found], "uint8")).quantize(size, method=Image.Quantize.MEDIANCUT)
     rgb = np.array(strip.getpalette()[:size * 3]).reshape(-1, 3)
-    shades = sorted(((rgb[i] @ [.3, .6, .1], "#%02x%02x%02x" % tuple(rgb[i]), many) for many, i in strip.getcolors()), reverse=True)
-    return [c for _, c, many in shades for _ in range(max(1, round(many / len(found) * 24)))]
+    return ["#%02x%02x%02x" % tuple(rgb[i]) for i in sorted(range(size), key=lambda i: -(rgb[i] @ [.3, .6, .1]))]
 
 
-def hero(rng, word, face, pct, at, mode, moving=True, h=272):
+def hero(rng, word, pixels, face, pct, at, mode, moving=True, h=272):
     """The profile picture, and the word in pixels of the same colours."""
-    pic, space, cell, size = 190, 50, 15, 190
+    pic, space, cell, patch = 190, 50, 10, 2  # each patch of colour is 2 by 2 pixels
     head = Image.open(face).convert("RGBA")
     shades = palette(head)
     head = head.crop(head.getchannel("A").point(lambda v: 255 * (v > 40)).getbbox())  # centre what can be seen
+    grid = [(c, r) for r, line in enumerate(pixels.split()) for c, v in enumerate(line) if v == "#"]
+    cols, rows = (max(axis) + 1 for axis in zip(*grid))
+
+    def shade(t):
+        """A colour part of the way from the lightest shade to the darkest, blended so neighbours stay close."""
+        at = min(max(t, 0), 1) * (len(shades) - 1)
+        low = min(int(at), len(shades) - 2)
+        pair = [[int(c[i:i + 2], 16) for i in (1, 3, 5)] for c in shades[low:low + 2]]
+        return "#%02x%02x%02x" % tuple(round(a + (b - a) * (at - low)) for a, b in zip(*pair))
 
     def draw(w, h):
-        bx0, by0, bx1, by1 = bounds(word, "rubik-800", size)
         pw = pic * head.width / head.height
-        left = (w - pw - space - bx1 + bx0) / 2
-        x0, y0 = left + pw + space, (h - by1 + by0) / 2
-        cols, rows = math.ceil((bx1 - bx0) / cell), math.ceil((by1 - by0) / cell)
-
-        def shade(t):
-            return shades[min(len(shades) - 1, max(0, int(t * len(shades))))]
-        cells = ""
-        for r in range(rows):
-            for c in range(cols):
-                t = r / rows * .7 + rng.random() * .45 - .05
-                glint = rng.random() < .22, rng.uniform(-.3, .3), rng.uniform(7, 15), rng.random()
-                anim = ""
-                if moving and glint[0]:
-                    a, b = shade(t), shade(t + glint[1])
-                    anim = (f'<animate attributeName="fill" dur="{glint[2]:.1f}s" begin="-{glint[2] * glint[3]:.1f}s" '
-                            f'repeatCount="indefinite" values="{a};{b};{a}"/>')
-                cells += f'<rect x="{n(x0 + c * cell)}" y="{n(y0 + r * cell)}" width="{cell}" height="{cell}" fill="{shade(t)}">{anim}</rect>'
-        letters = text(word, x0 - bx0, y0 - by0, size, "rubik-800")
-        body = embed(head, left, (h - pic) / 2, pw, pic)
-        return body + f'<g clip-path="url(#word)" shape-rendering="crispEdges">{cells}</g>', f'<clipPath id="word">{letters}</clipPath>'
+        left = round((w - pw - space - cols * cell) / 2)
+        x0, y0 = round(left + pw + space), (h - rows * cell) // 2
+        patches, cells = {}, ""
+        for c, r in grid:
+            patches.setdefault((r // patch, c // patch), []).append(f"M{x0 + c * cell} {y0 + r * cell}h{cell}v{cell}h-{cell}z")
+        for (r, _), squares in sorted(patches.items()):
+            t = .2 + .5 * r * patch / rows + rng.uniform(-.045, .045)
+            glints, drift, secs, start = rng.random() < .22, rng.choice([-.07, .07]), rng.uniform(7, 15), rng.random()
+            anim = ""
+            if moving and glints:
+                a, b = shade(t), shade(t + drift)
+                anim = (f'<animate attributeName="fill" dur="{secs:.1f}s" begin="-{secs * start:.1f}s" '
+                        f'repeatCount="indefinite" values="{a};{b};{a}"/>')
+            cells += f'<path fill="{shade(t)}" d="{"".join(squares)}">{anim}</path>'
+        return embed(head, left, (h - pic) / 2, pw, pic) + f'<g shape-rendering="crispEdges">{cells}</g>', ""
     return tile(pct, h, at, word, draw, bg=None, r=14, stroke=LINE[mode], below=0)
 
 
-def amelix(members, pct, at, mode, h=272):
-    logo = Image.open(DATA / "amelix.webp").convert("RGBA")
+def amelix(logo, members, pct, at, mode, h=272):
+    logo = Image.open(logo or DATA / "amelix.webp").convert("RGBA")
     flat = Image.new("RGBA", logo.size, INK[mode])
     flat.putalpha(logo.getchannel("A"))
 
@@ -248,20 +238,20 @@ def amelix(members, pct, at, mode, h=272):
 
 # ----------------------------------------------------------------------- apps
 
-def app_icon(repo, x, y, size, mode):
+def app_icon(path, name, x, y, size, mode):
     """The app's own launcher icon, with the corners a phone would give it."""
-    path = next((DATA / "icons").glob(f"{repo}.*"))
-    kind = {"svg": "svg+xml"}.get(path.suffix[1:], path.suffix[1:])
-    data = base64.b64encode(path.read_bytes()).decode()
     r = size * .225
+    at = f'<svg x="{n(x)}" y="{n(y)}" width="{size}" height="{size}" '
+    drawing = (path.read_text().strip().replace("<svg ", at, 1) if path else  # no icon yet, so its initial
+               text(name[:1], x + size / 2, y + size * .68, size * .5, STRONG, INK[mode], "middle"))
     return (f'<clipPath id="icon"><rect x="{n(x)}" y="{n(y)}" width="{size}" height="{size}" rx="{n(r)}"/></clipPath>'
-            f'<image x="{n(x)}" y="{n(y)}" width="{size}" height="{size}" clip-path="url(#icon)" href="data:image/{kind};base64,{data}"/>'
+            f'<g clip-path="url(#icon)">{drawing}</g>'
             f'<rect x="{n(x)}" y="{n(y)}" width="{size}" height="{size}" rx="{n(r)}" fill="none" stroke="{LINE[mode]}" stroke-width="2"/>')
 
 
-def app(repo, name, about, pct, at, mode, h=226, size=112):
+def app(path, name, about, pct, at, mode, h=226, size=112):
     def draw(w, h):
-        return (app_icon(repo, (w - size) / 2, 4, size, mode) + text(name, w / 2, size + 54, 31, STRONG, INK[mode], "middle")
+        return (app_icon(path, name, (w - size) / 2, 4, size, mode) + text(name, w / 2, size + 54, 31, STRONG, INK[mode], "middle")
                 + text(about, w / 2, size + 90, 23, SMALL, SOFT[mode], "middle")), ""
     return tile(pct, h, at, f"{name}. {about}", draw, bg=None, r=0)
 

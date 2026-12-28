@@ -2,7 +2,7 @@ name: Redraw the page
 
 on:
   schedule:
-    - cron: "17 3 * * *"
+    - cron: "17 * * * *"
   push:
     branches: [main]
     paths: ["build/**", ".github/workflows/redraw.yml"]
@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency: redraw
 
@@ -26,10 +27,10 @@ jobs:
           cache-dependency-path: build/requirements.txt
       - run: pip install -r build/requirements.txt
 
-      # Yesterday's answers, in case GitHub or Discord is down
+      # The last pictures and answers, in case something can't be reached
       - run: |
           mkdir -p assets
-          curl -fsSL "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/art/cache.json" -o assets/cache.json || true
+          git fetch --depth 1 origin art && git archive FETCH_HEAD | tar -x -C assets || true
 
       - run: python build/main.py
         env:
@@ -42,3 +43,8 @@ jobs:
           bash build/publish-art.sh
           git add README.md
           git diff --cached --quiet || { git commit -m "Update README"; git push; }
+
+      # GitHub stops timers in repos that go quiet for 60 days. This starts the count again.
+      - run: gh workflow enable redraw.yml
+        env:
+          GH_TOKEN: ${{ github.token }}
