@@ -393,12 +393,13 @@ def crate(rng, name, lines, mark, pct, at, mode, h=158):
 
 
 def chip(sign, label, mode):
-    """A badge that keeps its own size, for the bottom of the page."""
+    """A badge that keeps its own size, for the bottom of the page. The space around it
+    is part of the picture, so that they stay apart when they wrap on a phone."""
     ink, line = {"dark": ("#c4ccd4", "#30363d"), "light": ("#3b434b", "#d1d9e0")}[mode]
     w = round(width(label, "instrument-500", 13.5) + 44)
     body = (f'<rect x=".5" y=".5" width="{w - 1}" height="27" rx="13.5" fill="none" stroke="{line}"/>'
             + icon(sign, 11, 7, 14, ink) + text(label, 31, 18.8, 13.5, "instrument-500", ink))
-    return svg(w, 28, label, body)
+    return svg(w + 4, 36, label, f'<g transform="translate(2 4)">{body}</g>')
 
 
 # ------------------------------------------------------------------ languages
